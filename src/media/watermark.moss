@@ -51,7 +51,7 @@ fn place(position, margin, box_width, box_height) {
   return { x: "W-" + box_width + "-" + str(margin), y: "H-" + box_height + "-" + str(margin) };
 }
 
-export fn image_filter(watermark, width, height) {
+export fn image_filter(watermark, width, height, margin_from_edge) {
   if (watermark.image == "") {
     return err("there is no watermark image to put on the clip");
   }
@@ -62,19 +62,19 @@ export fn image_filter(watermark, width, height) {
   if (target < 24) {
     target = 24;
   }
-  let margin = round(min(width, height) * 0.03);
+  let margin = margin_from_edge;
   let spot = place(watermark.position, margin, "w", "h");
   let alpha = text.fixed(watermark.opacity, 2);
   let chain = "[1:v]scale=" + str(target) + ":-1,format=rgba,colorchannelmixer=aa=" + alpha + "[wm];";
   return ok({ chain: chain, overlay: "[base][wm]overlay=" + spot.x + ":" + spot.y + "[v]" });
 }
 
-export fn text_filter(watermark, width, height, text_path) {
+export fn text_filter(watermark, width, height, text_path, margin_from_edge) {
   let size = round(height * 0.028);
   if (size < 18) {
     size = 18;
   }
-  let margin = round(min(width, height) * 0.03);
+  let margin = margin_from_edge;
   let spot = place(watermark.position, margin, "tw", "th");
   let alpha = text.fixed(watermark.opacity, 2);
   let border = round(size * 0.06);

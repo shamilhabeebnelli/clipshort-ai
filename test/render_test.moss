@@ -26,6 +26,13 @@ test("a clip comes out at 4K and thirty frames a second, with the captions burne
   assert_equal(round(out.duration), 2);
 });
 
+test("the caption sits above the band the phone apps draw their buttons in", fn () {
+  assert_equal(render.caption_margin("vertical"), 922);
+  assert_equal(render.caption_margin("horizontal"), 302);
+  assert_equal(render.watermark_margin("vertical"), 230);
+  assert_true(render.caption_margin("vertical") > render.watermark_margin("vertical") + 300);
+});
+
 test("the other shape is 3840 by 2160", fn () {
   let dir = "/tmp/clipshort-render";
   let source = dir + "/src.mp4";

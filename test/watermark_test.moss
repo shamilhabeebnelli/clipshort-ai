@@ -23,19 +23,20 @@ test("the five places a watermark can sit are all named", fn () {
 });
 
 test("text is drawn from a file so nothing in it can be read as a filter", fn () {
-  let built = watermark.text_filter(marks(), 2160, 3840, "/data/work/job/wm.txt");
+  let built = watermark.text_filter(marks(), 2160, 3840, "/data/work/job/wm.txt", 230);
   assert_true(is_ok(built));
   let plan = unwrap(built);
   assert_true(contains(plan.overlay, "drawtext=textfile=/data/work/job/wm.txt"));
   assert_true(contains(plan.overlay, "fontcolor=white@0.85"));
-  assert_true(contains(plan.overlay, "x=W-tw-"));
+  assert_true(contains(plan.overlay, "x=W-tw-230"));
+  assert_true(contains(plan.overlay, "y=H-th-230"));
 });
 
 test("a missing watermark image is an error, not a silent skip", fn () {
   let picture = marks();
   picture.mode = "image";
   picture.image = "/tmp/clipshort-not-here.png";
-  assert_true(is_err(watermark.image_filter(picture, 2160, 3840)));
+  assert_true(is_err(watermark.image_filter(picture, 2160, 3840, 230)));
 });
 
 test("an image watermark is scaled to the clip and laid over it", fn () {
@@ -43,7 +44,7 @@ test("an image watermark is scaled to the clip and laid over it", fn () {
   picture.mode = "image";
   picture.image = "/tmp/clipshort-wm-test.png";
   assert_true(is_ok(write_file("/tmp/clipshort-wm-test.png", "not really a png")));
-  let built = watermark.image_filter(picture, 2160, 3840);
+  let built = watermark.image_filter(picture, 2160, 3840, 230);
   assert_true(is_ok(built));
   let plan = unwrap(built);
   assert_true(contains(plan.chain, "[1:v]scale=302:-1"));

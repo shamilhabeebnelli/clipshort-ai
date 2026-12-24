@@ -66,11 +66,11 @@ export fn cues(segments, clip_start, clip_end, max_chars, lines_per_cue) {
   return found;
 }
 
-export fn ass(segments, clip_start, clip_end, width, height, family, max_chars, lines_per_cue) {
+export fn ass(segments, clip_start, clip_end, width, height, family, max_chars, lines_per_cue, margin_bottom) {
   let font_size = round(height * 0.032);
   let outline = round(font_size * 0.07);
   let shadow = round(font_size * 0.04);
-  let margin_v = round(height * 0.09);
+  let margin_v = margin_bottom;
   let margin_side = round(width * 0.06);
   let header = "[Script Info]\nScriptType: v4.00+\nPlayResX: " + str(width) + "\nPlayResY: " + str(height) + "\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n";
   let style = "Style: Clip," + family + "," + str(font_size) + ",&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1," + str(outline) + "," + str(shadow) + ",2," + str(margin_side) + "," + str(margin_side) + "," + str(margin_v) + ",1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";

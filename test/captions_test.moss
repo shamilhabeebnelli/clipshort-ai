@@ -30,10 +30,11 @@ test("a segment outside the clip makes no cue at all", fn () {
 
 test("the ass file names the size it was written for", fn () {
   let segments = [{ start: 1, end: 3, text: "hello there" }];
-  let body = captions.ass(segments, 1, 5, 2160, 3840, "DejaVu Sans", 26, 2);
+  let body = captions.ass(segments, 1, 5, 2160, 3840, "DejaVu Sans", 26, 2, 922);
   assert_true(contains(body, "PlayResX: 2160"));
   assert_true(contains(body, "PlayResY: 3840"));
   assert_true(contains(body, "Style: Clip,DejaVu Sans,"));
+  assert_true(contains(body, ",2,130,130,922,1"));
   assert_true(contains(body, "Dialogue: 0,0:00:00.00,0:00:02.00,Clip,,0,0,0,,hello there"));
 });
 

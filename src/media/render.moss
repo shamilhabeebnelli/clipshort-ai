@@ -12,6 +12,19 @@ export fn size_for(format) {
   return { width: long, height: round(long * 9 / 16) };
 }
 
+export fn caption_margin(format) {
+  let box = size_for(format);
+  if (format == "vertical") {
+    return round(box.height * 0.24);
+  }
+  return round(box.height * 0.14);
+}
+
+export fn watermark_margin(format) {
+  let box = size_for(format);
+  return round(box.height * 0.06);
+}
+
 export fn label_for(format) {
   if (format == "vertical") {
     return "vertical 9:16";
@@ -42,7 +55,7 @@ export fn build(source, clip, format, options, segments, probe, work_dir, tag, t
   let chain = "[0:v]fps=" + str(config.fps()) + ",scale=" + str(box.width) + ":" + str(box.height) + ":force_original_aspect_ratio=increase,crop=" + str(box.width) + ":" + str(box.height) + ",setsar=1";
   if (options.captions and segments != nil and len(segments) > 0) {
     let ass_path = work_dir + "/" + tag + ".ass";
-    let written = write_file(ass_path, captions.ass(segments, clip.start, clip.end, box.width, box.height, config.caption_family(), caption_chars(format), 2));
+    let written = write_file(ass_path, captions.ass(segments, clip.start, clip.end, box.width, box.height, config.caption_family(), caption_chars(format), 2, caption_margin(format)));
     if (is_err(written)) {
       return err("cannot write the captions: " + error_of(written));
     }
@@ -52,7 +65,7 @@ export fn build(source, clip, format, options, segments, probe, work_dir, tag, t
   let parts = [chain];
   let extra_inputs = [];
   if (options.watermark.mode == "image") {
-    let built = watermark.image_filter(options.watermark, box.width, box.height);
+    let built = watermark.image_filter(options.watermark, box.width, box.height, watermark_margin(format));
     if (is_err(built)) {
       return built;
     }
@@ -66,7 +79,7 @@ export fn build(source, clip, format, options, segments, probe, work_dir, tag, t
       if (is_err(written)) {
         return err("cannot write the watermark text: " + error_of(written));
       }
-      let built = watermark.text_filter(options.watermark, box.width, box.height, text_path);
+      let built = watermark.text_filter(options.watermark, box.width, box.height, text_path, watermark_margin(format));
       if (is_err(built)) {
         return built;
       }

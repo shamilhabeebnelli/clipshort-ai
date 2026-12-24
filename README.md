@@ -81,11 +81,13 @@ by tests that feed it synthetic curves.
 
 ### Captions
 
-Two providers, chosen by environment: `GROQ_API_KEY` sends the audio to Groq's whisper-large-v3
-(free tier, returns segment timestamps), or `WHISPER_BIN` + `WHISPER_MODEL` run whisper.cpp on the
-box. With neither set, the clips come back without captions and the bot says so in the job summary
+Captions are on by default. Two providers, chosen by environment: `GROQ_API_KEY` sends the audio to
+Groq's whisper-large-v3 (free tier, returns segment timestamps), or `WHISPER_BIN` + `WHISPER_MODEL` run
+whisper.cpp on the box. With neither set, the clips come back without captions and the bot says so in the job summary
 instead of pretending. Captions are written as ASS with the clip's own resolution in `PlayResX/Y`,
-so a 4K clip gets 4K text rather than a scaled-up 1080p overlay.
+so a 4K clip gets 4K text rather than a scaled-up 1080p overlay, and they sit above the band the phone
+apps draw their buttons in: a bottom margin of 24% of the height on the vertical shape and 14% on the
+horizontal one, with the watermark below them at 6%.
 
 ## What it costs, measured
 
