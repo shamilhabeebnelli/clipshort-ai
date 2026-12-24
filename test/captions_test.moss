@@ -1,0 +1,50 @@
+import "../src/media/captions.moss" as captions;
+
+test("long text wraps inside the width it is given", fn () {
+  assert_equal(captions.wrap("one two three four", 9), ["one two", "three", "four"]);
+  assert_equal(captions.wrap("supercalifragilistic word", 6), ["supercalifragilistic", "word"]);
+  assert_equal(captions.wrap("", 10), []);
+});
+
+test("a segment becomes cues that keep its words in order", fn () {
+  let segments = [{ start: 0, end: 6, text: "one two three four five six" }];
+  let cues = captions.cues(segments, 0, 6, 9, 1);
+  assert_true(len(cues) >= 3);
+  assert_equal(cues[0].start, 0);
+  assert_true(cues[len(cues) - 1].end <= 6.001);
+  assert_equal(cues[0].text, "one two");
+});
+
+test("only the part of a segment inside the clip is used", fn () {
+  let segments = [{ start: 8, end: 14, text: "spoken words here" }];
+  let cues = captions.cues(segments, 10, 12, 40, 2);
+  assert_equal(len(cues), 1);
+  assert_equal(cues[0].start, 10);
+  assert_equal(cues[0].end, 12);
+});
+
+test("a segment outside the clip makes no cue at all", fn () {
+  let segments = [{ start: 0, end: 3, text: "before the clip" }];
+  assert_equal(captions.cues(segments, 10, 20, 40, 2), []);
+});
+
+test("the ass file names the size it was written for", fn () {
+  let segments = [{ start: 1, end: 3, text: "hello there" }];
+  let body = captions.ass(segments, 1, 5, 2160, 3840, "DejaVu Sans", 26, 2);
+  assert_true(contains(body, "PlayResX: 2160"));
+  assert_true(contains(body, "PlayResY: 3840"));
+  assert_true(contains(body, "Style: Clip,DejaVu Sans,"));
+  assert_true(contains(body, "Dialogue: 0,0:00:00.00,0:00:02.00,Clip,,0,0,0,,hello there"));
+});
+
+test("the srt file counts its cues from one", fn () {
+  let segments = [{ start: 1, end: 3, text: "hello there" }];
+  let body = captions.srt(segments, 1, 5);
+  assert_true(contains(body, "00:00:00,000 --> 00:00:02,000"));
+  assert_true(contains(body, "hello there"));
+});
+
+test("the words of a clip can be read back as plain text", fn () {
+  let segments = [{ start: 0, end: 2, text: "first" }, { start: 2, end: 4, text: "second" }, { start: 30, end: 32, text: "later" }];
+  assert_equal(captions.text_for(segments, 0, 5), "first second");
+});

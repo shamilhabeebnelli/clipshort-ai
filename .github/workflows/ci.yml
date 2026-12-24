@@ -1,0 +1,46 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  moss:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: moss at the commit this bot was written against
+        run: |
+          git clone --quiet https://github.com/shamilhabeebnelli/moss /tmp/moss
+          cd /tmp/moss
+          git checkout --quiet 3b1398be71c0cdbe2d4e62ce47a3d58bf470d716
+      - name: every file compiles and checks
+        run: |
+          for file in $(find src -name '*.moss'); do
+            node /tmp/moss/bin/moss.js check "$file" || exit 1
+          done
+      - name: the layout is canonical
+        run: node /tmp/moss/bin/moss.js fmt --check $(find src test -name '*.moss')
+      - name: the linter has nothing to say
+        run: node /tmp/moss/bin/moss.js lint --strict src
+      - name: the tests pass
+        run: DATA_DIR="$RUNNER_TEMP/data" node /tmp/moss/bin/moss.js test test
+
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: ffmpeg and the caption font
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: moss at the commit this bot was written against
+        run: |
+          git clone --quiet https://github.com/shamilhabeebnelli/moss /tmp/moss
+          cd /tmp/moss
+          git checkout --quiet 3b1398be71c0cdbe2d4e62ce47a3d58bf470d716
+      - name: a clip really comes out at 4K and 30 fps
+        run: DATA_DIR="$RUNNER_TEMP/data" node /tmp/moss/bin/moss.js test test/render_test.moss

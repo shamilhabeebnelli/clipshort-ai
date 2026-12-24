@@ -1,0 +1,97 @@
+import "../src/media/highlight.moss" as highlight;
+
+fn frames_from(spec) {
+  let out = [];
+  for (pair in spec) {
+    push(out, { t: pair[0], db: pair[1] });
+  }
+  return out;
+}
+
+test("loudness becomes a score from quiet to loud", fn () {
+  assert_equal(highlight.score_of(-91), 0);
+  assert_equal(highlight.score_of(-55), 0);
+  assert_equal(highlight.score_of(0), 1);
+  assert_equal(highlight.score_of(6), 1);
+  assert_true(highlight.score_of(-20) > highlight.score_of(-40));
+});
+
+test("a quiet window scores below a loud one of the same length", fn () {
+  let quiet = highlight.curve(frames_from([[0, -60], [1, -60], [2, -60], [3, -60]]));
+  let loud = highlight.curve(frames_from([[0, -8], [1, -10], [2, -9], [3, -12]]));
+  let quiet_score = highlight.evaluate(quiet, 0, 4);
+  let loud_score = highlight.evaluate(loud, 0, 4);
+  assert_true(loud_score.score > quiet_score.score);
+});
+
+test("an empty window has nothing to score", fn () {
+  let points = highlight.curve(frames_from([[0, -10]]));
+  assert_equal(highlight.evaluate(points, 100, 10), nil);
+});
+
+test("the loud stretch is the stretch that gets picked", fn () {
+  let spec = [];
+  let step = 0;
+  while (step < 60) {
+    let level = -50;
+    if (step >= 30 and step < 40) {
+      level = -6;
+    }
+    push(spec, [step, level]);
+    step = step + 1;
+  }
+  let points = highlight.curve(frames_from(spec));
+  let found = highlight.candidates(points, 60, 10, 1);
+  let chosen = highlight.pick(found, 1, 6);
+  assert_equal(len(chosen), 1);
+  assert_true(chosen[0].start <= 34);
+  assert_true(chosen[0].end >= 36);
+});
+
+test("picked clips keep their distance from each other", fn () {
+  let spec = [];
+  let step = 0;
+  while (step < 120) {
+    push(spec, [step, -20]);
+    step = step + 1;
+  }
+  let points = highlight.curve(frames_from(spec));
+  let found = highlight.candidates(points, 120, 20, 1);
+  let chosen = highlight.pick(found, 3, 12);
+  assert_equal(len(chosen), 3);
+  assert_true(chosen[0].start < chosen[1].start);
+  assert_true(chosen[1].start - chosen[0].start >= 12);
+  assert_true(chosen[2].start - chosen[1].start >= 12);
+});
+
+test("clips are picked from inside the video, never off the end", fn () {
+  let spec = [];
+  let step = 0;
+  while (step < 30) {
+    push(spec, [step, -20]);
+    step = step + 1;
+  }
+  let points = highlight.curve(frames_from(spec));
+  let found = highlight.candidates(points, 30, 10, 1);
+  for (candidate in found) {
+    assert_true(candidate.start >= 0);
+    assert_true(candidate.end <= 30);
+  }
+});
+
+test("a video with no usable audio is spread evenly instead", fn () {
+  let chosen = highlight.spread(60, 30, 2);
+  assert_equal(len(chosen), 2);
+  assert_equal(chosen[0].start, 0);
+  assert_equal(chosen[1].start, 30);
+  let short = highlight.spread(20, 30, 3);
+  assert_equal(len(short), 1);
+  assert_equal(short[0].start, 0);
+  assert_equal(short[0].end, 20);
+});
+
+test("a plan with no frames still returns clips", fn () {
+  let chosen = highlight.plan([], 90, 30, 3);
+  assert_equal(len(chosen), 3);
+  assert_equal(chosen[0].start, 0);
+});

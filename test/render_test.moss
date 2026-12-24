@@ -1,0 +1,39 @@
+import "../src/config.moss" as config;
+import "../src/media/probe.moss" as probe;
+import "../src/media/render.moss" as render;
+
+fn options(captions) {
+  return { format: "both", length: 2, clips: 1, captions: captions, watermark: { mode: "off", text: "", image: "", position: "br", opacity: 0.85, scale: 0.14 } };
+}
+
+test("a clip comes out at 4K and thirty frames a second, with the captions burned in", fn () {
+  let dir = "/tmp/clipshort-render";
+  make_dir(dir);
+  let source = dir + "/src.mp4";
+  let made = run([config.ffmpeg(), "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", source], 120000);
+  assert_true(is_ok(made));
+  let info = unwrap(probe.inspect(source));
+  let segments = [{ start: 0, end: 2, text: "hello from the test" }];
+  let built = render.build(source, { start: 0, end: 2 }, "vertical", options(true), segments, info, dir, "v", false);
+  assert_true(is_ok(built));
+  let rendered = render.execute(unwrap(built).command, 600000);
+  assert_true(is_ok(rendered));
+  let out = unwrap(probe.inspect(dir + "/v.mp4"));
+  assert_equal(out.width, 2160);
+  assert_equal(out.height, 3840);
+  assert_equal(out.fps, 30);
+  assert_true(out.has_audio);
+  assert_equal(round(out.duration), 2);
+});
+
+test("the other shape is 3840 by 2160", fn () {
+  let dir = "/tmp/clipshort-render";
+  let source = dir + "/src.mp4";
+  let info = unwrap(probe.inspect(source));
+  let built = render.build(source, { start: 0, end: 2 }, "horizontal", options(false), [], info, dir, "h", false);
+  assert_true(is_ok(built));
+  assert_true(is_ok(render.execute(unwrap(built).command, 600000)));
+  let out = unwrap(probe.inspect(dir + "/h.mp4"));
+  assert_equal(out.width, 3840);
+  assert_equal(out.height, 2160);
+});

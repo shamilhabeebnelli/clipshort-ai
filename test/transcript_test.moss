@@ -1,0 +1,35 @@
+import "../src/media/transcript.moss" as transcript;
+
+test("groq segments keep their times and lose their padding", fn () {
+  let body = unwrap(parse_json(unwrap(read_file("test/fixtures/groq.json"))));
+  let segments = transcript.segments_from_groq(body);
+  assert_equal(len(segments), 3);
+  assert_equal(segments[0].start, 0);
+  assert_equal(segments[0].end, 2.4);
+  assert_equal(segments[0].text, "Hello there.");
+  assert_equal(segments[2].text, "And the end.");
+});
+
+test("whisper timestamps written as clock text become seconds", fn () {
+  let body = unwrap(parse_json(unwrap(read_file("test/fixtures/whisper.json"))));
+  let segments = transcript.segments_from_whisper(body);
+  assert_equal(len(segments), 2);
+  assert_equal(segments[0].start, 0);
+  assert_equal(segments[0].end, 2.4);
+  assert_equal(segments[1].start, 2.4);
+  assert_equal(segments[1].text, "This is the middle.");
+});
+
+test("whisper centisecond offsets become seconds too", fn () {
+  let body = unwrap(parse_json("{\"segments\":[{\"t0\":150,\"t1\":420,\"text\":\" a line \"}]}"));
+  let segments = transcript.segments_from_whisper(body);
+  assert_equal(len(segments), 1);
+  assert_equal(segments[0].start, 1.5);
+  assert_equal(segments[0].end, 4.2);
+  assert_equal(segments[0].text, "a line");
+});
+
+test("a transcript with nothing in it is an empty list, not a crash", fn () {
+  assert_equal(transcript.segments_from_groq({}), []);
+  assert_equal(transcript.segments_from_whisper({}), []);
+});

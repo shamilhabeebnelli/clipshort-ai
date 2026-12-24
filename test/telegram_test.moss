@@ -1,0 +1,21 @@
+import "../src/telegram/media.moss" as media;
+
+test("a multipart body carries the fields and the file with a boundary", fn () {
+  assert_true(is_ok(write_file("/tmp/clipshort-multipart.mp4", "VIDEOBYTES")));
+  let composed = media.compose({ chat_id: "42", caption: "a clip" }, [{ field: "video", path: "/tmp/clipshort-multipart.mp4", filename: "clip.mp4", mime: "video/mp4" }]);
+  assert_true(is_ok(composed));
+  let plan = unwrap(composed);
+  let body = unwrap(bytes_text(plan.body));
+  assert_true(contains(body, "--" + plan.boundary + "\r\n"));
+  assert_true(contains(body, "name=\"chat_id\"\r\n\r\n42"));
+  assert_true(contains(body, "name=\"caption\"\r\n\r\na clip"));
+  assert_true(contains(body, "name=\"video\"; filename=\"clip.mp4\"\r\nContent-Type: video/mp4\r\n\r\nVIDEOBYTES"));
+  assert_true(contains(body, "--" + plan.boundary + "--\r\n"));
+  remove_file("/tmp/clipshort-multipart.mp4");
+});
+
+test("a file that is not there stops the upload before it starts", fn () {
+  let composed = media.compose({ chat_id: "42" }, [{ field: "video", path: "/tmp/clipshort-missing.mp4", filename: "clip.mp4", mime: "video/mp4" }]);
+  assert_true(is_err(composed));
+  assert_true(contains(error_of(composed), "cannot read"));
+});

@@ -1,0 +1,30 @@
+import "../src/media/probe.moss" as probe;
+
+test("ffprobe output becomes the facts the renderer needs", fn () {
+  let raw = unwrap(read_file("test/fixtures/ffprobe.json"));
+  let body = unwrap(parse_json(raw));
+  let info = unwrap(probe.from_json(body));
+  assert_equal(info.width, 1280);
+  assert_equal(info.height, 720);
+  assert_equal(info.duration, 8);
+  assert_equal(info.fps, 30);
+  assert_true(info.has_audio);
+  assert_equal(info.video_codec, "h264");
+  assert_equal(info.audio_codec, "aac");
+});
+
+test("a file with no video track is refused with a reason", fn () {
+  let body = unwrap(parse_json("{\"streams\":[{\"codec_type\":\"audio\",\"codec_name\":\"aac\"}]}"));
+  let answer = probe.from_json(body);
+  assert_true(is_err(answer));
+  assert_true(contains(error_of(answer), "no video track"));
+});
+
+test("a frame rate written as a fraction becomes a number", fn () {
+  let body = unwrap(parse_json("{\"streams\":[{\"codec_type\":\"video\",\"codec_name\":\"h264\",\"width\":1920,\"height\":1080,\"r_frame_rate\":\"30000/1001\"}],\"format\":{\"duration\":\"12.5\"}}"));
+  let info = unwrap(probe.from_json(body));
+  assert_true(info.fps > 29.9);
+  assert_true(info.fps < 30);
+  assert_equal(info.duration, 12.5);
+  assert_true(!info.has_audio);
+});

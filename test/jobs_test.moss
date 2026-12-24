@@ -1,0 +1,53 @@
+import "../src/config.moss" as config;
+import "../src/jobs/model.moss" as model;
+import "../src/jobs/queue.moss" as queue;
+
+fn wipe(dir) {
+  let listed = list_dir(dir);
+  if (is_ok(listed)) {
+    for (name in unwrap(listed)) {
+      remove_file(dir + "/" + name);
+    }
+  }
+}
+
+fn options() {
+  return { format: "both", length: 30, clips: 2, captions: false, watermark: { mode: "off", text: "", image: "", position: "br", opacity: 0.85, scale: 0.14 } };
+}
+
+test("a job starts queued with everything the worker needs", fn () {
+  let job = model.create(555001, 7, { kind: "url", url: "https://example.com/a.mp4" }, options());
+  assert_equal(job.state, "queued");
+  assert_equal(job.chat_id, 555001);
+  assert_equal(job.options.clips, 2);
+  assert_equal(job.progress, 0);
+  assert_true(len(job.id) > 0);
+});
+
+test("a queued job is claimed once and then belongs to the worker", fn () {
+  let dir = config.jobs_dir();
+  wipe(dir);
+  let job = model.create(555002, 7, { kind: "url", url: "https://example.com/b.mp4" }, options());
+  assert_true(is_ok(queue.enqueue(dir, job)));
+  let claimed = queue.claim(dir);
+  assert_true(claimed != nil);
+  assert_equal(claimed.id, job.id);
+  assert_equal(queue.claim(dir), nil);
+  let recent = queue.recent(dir, 5);
+  assert_equal(recent[0].id, job.id);
+});
+
+test("a state written by the worker is what the bot reads back", fn () {
+  let dir = config.jobs_dir();
+  wipe(dir);
+  let job = model.create(555003, 7, { kind: "url", url: "https://example.com/c.mp4" }, options());
+  queue.enqueue(dir, job);
+  job.state = "running";
+  job.stage = "rendering";
+  job.progress = 40;
+  model.save(dir, job);
+  let loaded = unwrap(model.load(dir, job.id));
+  assert_equal(loaded.state, "running");
+  assert_equal(loaded.progress, 40);
+  assert_equal(model.state_word(loaded), "running");
+});

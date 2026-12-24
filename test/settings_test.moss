@@ -1,0 +1,36 @@
+import "../src/app/settings.moss" as settings;
+
+test("a chat that has never chosen anything gets the defaults", fn () {
+  let loaded = settings.load("999001");
+  assert_equal(loaded.format, "both");
+  assert_equal(loaded.length, 30);
+  assert_equal(loaded.clips, 3);
+  assert_equal(loaded.captions, true);
+  assert_equal(loaded.watermark.mode, "off");
+  assert_equal(loaded.watermark.position, "br");
+});
+
+test("what a chat chose survives the next read, and unknown keys keep their default", fn () {
+  let chosen = settings.load("999002");
+  chosen.format = "vertical";
+  chosen.length = 45;
+  chosen.watermark.text = "shamil";
+  chosen.watermark.mode = "text";
+  assert_true(is_ok(settings.save("999002", chosen)));
+  let back = settings.load("999002");
+  assert_equal(back.format, "vertical");
+  assert_equal(back.length, 45);
+  assert_equal(back.watermark.text, "shamil");
+  assert_equal(back.clips, 3);
+  assert_equal(back.watermark.opacity, 0.85);
+});
+
+test("a draft is kept until it is cleared", fn () {
+  settings.clear_draft("999003");
+  assert_true(is_err(settings.load_draft("999003")));
+  assert_true(is_ok(settings.save_draft("999003", { chat_id: 999003, source: { kind: "url", url: "https://example.com/a.mp4" } })));
+  let draft = unwrap(settings.load_draft("999003"));
+  assert_equal(draft.source.kind, "url");
+  assert_true(is_ok(settings.clear_draft("999003")));
+  assert_true(is_err(settings.load_draft("999003")));
+});

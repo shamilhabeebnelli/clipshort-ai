@@ -1,0 +1,1 @@
+{"task":"transcribe","language":"english","duration":8.0,"text":" Hello there. This is the middle. And the end.","segments":[{"id":0,"seek":0,"start":0.0,"end":2.4,"text":" Hello there."},{"id":1,"seek":0,"start":2.4,"end":5.6,"text":" This is the middle."},{"id":2,"seek":0,"start":5.6,"end":7.9,"text":" And the end."}]}

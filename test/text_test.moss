@@ -1,0 +1,66 @@
+import "../src/util/text.moss" as text;
+
+test("numbers pad and round the way the labels need", fn () {
+  assert_equal(text.pad_left(7, 3), "007");
+  assert_equal(text.pad_left(123, 2), "123");
+  assert_equal(text.fixed(2.456, 2), "2.46");
+  assert_equal(text.fixed(-1.5, 1), "-1.5");
+  assert_equal(text.fixed(3, 2), "3.00");
+});
+
+test("subtitle timestamps use the shapes ass and srt want", fn () {
+  assert_equal(text.ass_time(0), "0:00:00.00");
+  assert_equal(text.ass_time(3661.5), "1:01:01.50");
+  assert_equal(text.ass_time(9.999), "0:00:10.00");
+  assert_equal(text.srt_time(1.25), "00:00:01,250");
+  assert_equal(text.srt_time(3661.5), "01:01:01,500");
+});
+
+test("durations and sizes read like a person wrote them", fn () {
+  assert_equal(text.human_duration(45), "45s");
+  assert_equal(text.human_duration(75), "1m 15s");
+  assert_equal(text.human_duration(3700), "1h 01m");
+  assert_equal(text.human_bytes(512), "512 B");
+  assert_equal(text.human_bytes(1536), "1.5 KB");
+  assert_equal(text.human_bytes(24117248), "23.0 MB");
+});
+
+test("the progress bar fills from the left", fn () {
+  assert_equal(text.bar(0, 4), "░░░░");
+  assert_equal(text.bar(50, 4), "██░░");
+  assert_equal(text.bar(100, 4), "████");
+  assert_equal(text.bar(140, 4), "████");
+});
+
+test("escaping keeps telegram and libass from reading markup", fn () {
+  assert_equal(text.escape_html("<b>&"), "&lt;b&gt;&amp;");
+  assert_equal(text.escape_ass("a{b}"), "a(b)");
+  assert_equal(text.escape_ass("one\ntwo"), "one\\Ntwo");
+});
+
+test("words are cleaned and counted from the front", fn () {
+  assert_equal(text.clean("  a   b  "), "a b");
+  assert_equal(text.first_word("/watermark text hi"), "/watermark");
+  assert_equal(text.words_after("/watermark text hi", 1), "text hi");
+  assert_equal(text.words_after("/watermark text hi", 2), "hi");
+  assert_equal(text.truncate("abcdef", 4), "abc…");
+  assert_equal(text.truncate("abc", 4), "abc");
+});
+
+test("prefixes and needles are found where they are", fn () {
+  assert_true(text.starts_with("len:30", "len:"));
+  assert_true(!text.starts_with("len", "len:30"));
+  assert_equal(text.strip_prefix("len:30", "len:"), "30");
+  assert_equal(text.find_index("abc", "b"), 1);
+  assert_equal(text.find_index("abc", "z"), -1);
+  assert_equal(text.after("pts_time:1.5 rest", "pts_time:"), "1.5 rest");
+  assert_equal(text.before("frame:0 pts", " pts"), "frame:0");
+  assert_equal(text.until_space("1.5 rest"), "1.5");
+});
+
+test("job ids and slugs stay inside the alphabet a filename can hold", fn () {
+  assert_equal(text.base36(35), "z");
+  assert_equal(text.base36(36), "10");
+  assert_equal(text.slug("Hello, World!"), "hello-world");
+  assert_equal(text.slug("  "), "");
+});

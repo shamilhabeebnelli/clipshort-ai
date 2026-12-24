@@ -1,0 +1,7 @@
+work/
+data/
+*.mp4
+*.ass
+*.jpg
+moss_modules/
+moss.lock
