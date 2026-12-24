@@ -1,0 +1,17 @@
+module cs_keys;
+
+export fn button(label, data) {
+  return { text: label, callback_data: data };
+}
+
+export fn link_button(label, url) {
+  return { text: label, url: url };
+}
+
+export fn keyboard(rows) {
+  return { inline_keyboard: rows };
+}
+
+export fn none() {
+  return nil;
+}

@@ -1,0 +1,72 @@
+module cs_tgmedia;
+import "../config.moss" as config;
+
+fn boundary_text() {
+  return "----ClipShortAI" + str(floor(clock() * 1000));
+}
+
+fn field_part(boundary, name, value) {
+  return bytes_from_text("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + str(value) + "\r\n");
+}
+
+fn file_part(boundary, field, filename, mime, data) {
+  let head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + field + "\"; filename=\"" + filename + "\"\r\nContent-Type: " + mime + "\r\n\r\n";
+  return bytes_join([bytes_from_text(head), data, bytes_from_text("\r\n")]);
+}
+
+export fn compose(fields, uploads) {
+  let boundary = boundary_text();
+  let parts = [];
+  for (name in keys(fields)) {
+    push(parts, field_part(boundary, name, fields[name]));
+  }
+  for (upload in uploads) {
+    let data = read_bytes(upload.path);
+    if (is_err(data)) {
+      return err("cannot read " + upload.path + ": " + error_of(data));
+    }
+    push(parts, file_part(boundary, upload.field, upload.filename, upload.mime, unwrap(data)));
+  }
+  push(parts, bytes_from_text("--" + boundary + "--\r\n"));
+  return ok({ body: bytes_join(parts), boundary: boundary });
+}
+
+export fn post_multipart(token, method, fields, uploads) {
+  let composed = compose(fields, uploads);
+  if (is_err(composed)) {
+    return composed;
+  }
+  let body = unwrap(composed).body;
+  let boundary = unwrap(composed).boundary;
+  let url = config.api_base() + "/bot" + token + "/" + method;
+  let answer = http_post_bytes(url, { "content-type": "multipart/form-data; boundary=" + boundary }, body);
+  if (is_err(answer)) {
+    return err(method + ": " + error_of(answer));
+  }
+  let reply = unwrap(answer);
+  let text = bytes_text(reply.body);
+  if (is_err(text)) {
+    return err(method + " answered with something that is not text");
+  }
+  let parsed = parse_json(unwrap(text));
+  if (is_err(parsed)) {
+    return err(method + " answered with something that is not json");
+  }
+  let decoded = unwrap(parsed);
+  if (decoded.ok != true) {
+    return err(method + " said: " + str(decoded.description));
+  }
+  return ok(decoded.result);
+}
+
+export fn send_video(token, chat_id, path, caption, info, keyboard) {
+  let fields = { chat_id: chat_id, caption: caption, parse_mode: "HTML", supports_streaming: "true", duration: str(round(info.duration)), width: str(info.width), height: str(info.height) };
+  if (keyboard != nil) {
+    fields.reply_markup = json_stringify(keyboard);
+  }
+  let uploads = [{ field: "video", path: path, filename: info.filename, mime: "video/mp4" }];
+  if (info.thumbnail != nil) {
+    push(uploads, { field: "thumbnail", path: info.thumbnail, filename: "thumb.jpg", mime: "image/jpeg" });
+  }
+  return post_multipart(token, "sendVideo", fields, uploads);
+}

@@ -1,0 +1,81 @@
+module cs_tg;
+import "../config.moss" as config;
+
+export fn call(token, method, payload) {
+  let url = config.api_base() + "/bot" + token + "/" + method;
+  let answer = http_post(url, json_stringify(payload), { "content-type": "application/json" });
+  if (is_err(answer)) {
+    return err(method + ": " + error_of(answer));
+  }
+  let reply = unwrap(answer);
+  let parsed = parse_json(reply.body);
+  if (is_err(parsed)) {
+    return err(method + " answered with something that is not json");
+  }
+  let body = unwrap(parsed);
+  if (body.ok != true) {
+    return err(method + " said: " + str(body.description));
+  }
+  return ok(body.result);
+}
+
+export fn get_updates(token, offset, hold) {
+  return call(token, "getUpdates", { offset: offset, timeout: hold, allowed_updates: ["message", "callback_query"] });
+}
+
+export fn send_message(token, chat_id, html, keyboard) {
+  let payload = { chat_id: chat_id, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true } };
+  if (keyboard != nil) {
+    payload.reply_markup = keyboard;
+  }
+  return call(token, "sendMessage", payload);
+}
+
+export fn edit_message(token, chat_id, message_id, html, keyboard) {
+  let payload = { chat_id: chat_id, message_id: message_id, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true } };
+  if (keyboard != nil) {
+    payload.reply_markup = keyboard;
+  }
+  return call(token, "editMessageText", payload);
+}
+
+export fn answer_callback(token, callback_id, text) {
+  let payload = { callback_query_id: callback_id };
+  if (text != nil) {
+    payload.text = text;
+  }
+  return call(token, "answerCallbackQuery", payload);
+}
+
+export fn delete_message(token, chat_id, message_id) {
+  return call(token, "deleteMessage", { chat_id: chat_id, message_id: message_id });
+}
+
+export fn chat_action(token, chat_id, action) {
+  return call(token, "sendChatAction", { chat_id: chat_id, action: action });
+}
+
+export fn get_file(token, file_id) {
+  return call(token, "getFile", { file_id: file_id });
+}
+
+export fn get_me(token) {
+  return call(token, "getMe", {});
+}
+
+export fn download_file(token, file_path, dest) {
+  let url = config.api_base() + "/file/bot" + token + "/" + file_path;
+  let answer = http_get_bytes(url, nil);
+  if (is_err(answer)) {
+    return err("download: " + error_of(answer));
+  }
+  let reply = unwrap(answer);
+  if (reply.status != 200) {
+    return err("download answered " + str(reply.status));
+  }
+  let written = write_bytes(dest, reply.body);
+  if (is_err(written)) {
+    return err("cannot save the download: " + error_of(written));
+  }
+  return ok(bytes_len(reply.body));
+}

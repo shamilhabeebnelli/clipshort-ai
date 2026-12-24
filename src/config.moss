@@ -1,0 +1,152 @@
+module cs_config;
+
+export fn value(name, fallback) {
+  let found = env(name);
+  if (found == nil) {
+    return fallback;
+  }
+  if (len(str(found)) == 0) {
+    return fallback;
+  }
+  return found;
+}
+
+export fn number(name, fallback) {
+  let found = env(name);
+  if (found == nil) {
+    return fallback;
+  }
+  let parsed = parse_number(found);
+  if (is_err(parsed)) {
+    return fallback;
+  }
+  return unwrap(parsed);
+}
+
+export fn token() {
+  return value("CLIPSHORT_TOKEN", value("BOT_TOKEN", ""));
+}
+
+export fn data_dir() {
+  return value("DATA_DIR", "/data");
+}
+
+export fn work_root() {
+  return value("WORK_DIR", data_dir() + "/work");
+}
+
+export fn jobs_dir() {
+  return value("JOBS_DIR", data_dir() + "/jobs");
+}
+
+export fn chats_dir() {
+  return value("CHATS_DIR", data_dir() + "/chats");
+}
+
+export fn drafts_dir() {
+  return data_dir() + "/drafts";
+}
+
+export fn offset_path() {
+  return data_dir() + "/offset.txt";
+}
+
+export fn ffmpeg() {
+  return value("FFMPEG", "ffmpeg");
+}
+
+export fn ffprobe() {
+  return value("FFPROBE", "ffprobe");
+}
+
+export fn ytdlp() {
+  return value("YTDLP", "yt-dlp");
+}
+
+export fn whisper_bin() {
+  return value("WHISPER_BIN", "");
+}
+
+export fn whisper_model() {
+  return value("WHISPER_MODEL", "");
+}
+
+export fn groq_key() {
+  return value("GROQ_API_KEY", "");
+}
+
+export fn groq_model() {
+  return value("GROQ_MODEL", "whisper-large-v3");
+}
+
+export fn api_base() {
+  return value("TELEGRAM_API_BASE", "https://api.telegram.org");
+}
+
+export fn poll_hold() {
+  return number("POLL_HOLD_SECONDS", 25);
+}
+
+export fn worker_poll() {
+  return number("WORKER_POLL_SECONDS", 2);
+}
+
+export fn max_input_seconds() {
+  return number("MAX_INPUT_SECONDS", 900);
+}
+
+export fn max_input_bytes() {
+  return number("MAX_INPUT_BYTES", 20000000);
+}
+
+export fn max_upload_bytes() {
+  return number("MAX_UPLOAD_BYTES", 40000000);
+}
+
+export fn max_clips() {
+  return number("MAX_CLIPS", 5);
+}
+
+export fn fps() {
+  return number("OUTPUT_FPS", 30);
+}
+
+export fn out_height() {
+  return number("OUTPUT_LONG_SIDE", 3840);
+}
+
+export fn crf() {
+  return number("OUTPUT_CRF", 20);
+}
+
+export fn max_rate() {
+  return value("OUTPUT_MAXRATE", "14M");
+}
+
+export fn caption_family() {
+  return value("CAPTION_FAMILY", "DejaVu Sans");
+}
+
+export fn caption_fonts_dir() {
+  return value("CAPTION_FONTS_DIR", "/usr/share/fonts/truetype/dejavu");
+}
+
+export fn default_length() {
+  return number("DEFAULT_CLIP_SECONDS", 30);
+}
+
+export fn default_clips() {
+  return number("DEFAULT_CLIP_COUNT", 3);
+}
+
+export fn length_options() {
+  return [15, 30, 45, 60];
+}
+
+export fn clip_options() {
+  return [1, 3, 5];
+}
+
+export fn default_settings() {
+  return { format: "both", length: default_length(), clips: default_clips(), captions: true, watermark: { mode: "off", text: "", image: "", position: "br", opacity: 0.85, scale: 0.14 } };
+}

@@ -1,0 +1,68 @@
+module cs_files;
+
+export fn read_text(path) {
+  return read_file(path);
+}
+
+export fn write_text(path, text) {
+  return write_file(path, text);
+}
+
+export fn append_text(path, text) {
+  return append_file(path, text);
+}
+
+export fn read_json(path) {
+  let text = read_file(path);
+  if (is_err(text)) {
+    return err(error_of(text));
+  }
+  let parsed = parse_json(unwrap(text));
+  if (is_err(parsed)) {
+    return err("not json in " + path + ": " + error_of(parsed));
+  }
+  return parsed;
+}
+
+export fn write_json(path, value) {
+  return write_file(path, json_stringify(value));
+}
+
+export fn exists(path) {
+  return is_ok(file_size(path));
+}
+
+export fn size(path) {
+  return file_size(path);
+}
+
+export fn ensure_dir(path) {
+  return make_dir(path);
+}
+
+export fn remove(path) {
+  return remove_file(path);
+}
+
+export fn list(path) {
+  return list_dir(path);
+}
+
+export fn rename(from, to) {
+  return rename_file(from, to);
+}
+
+export fn read_bytes_file(path) {
+  return read_bytes(path);
+}
+
+export fn write_bytes_file(path, data) {
+  return write_bytes(path, data);
+}
+
+export fn ends_with(text, suffix) {
+  if (len(suffix) > len(text)) {
+    return false;
+  }
+  return slice(text, len(text) - len(suffix), len(text)) == suffix;
+}

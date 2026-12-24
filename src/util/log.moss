@@ -1,0 +1,20 @@
+module cs_log;
+import "./text.moss" as text;
+
+fn stamp() {
+  let now = clock();
+  let day = now - floor(now / 86400) * 86400;
+  return text.clock_text(day);
+}
+
+export fn info(tag, message) {
+  print stamp() + " " + tag + " " + message;
+}
+
+export fn warn(tag, message) {
+  print stamp() + " " + tag + " warning: " + message;
+}
+
+export fn fail(tag, message) {
+  print stamp() + " " + tag + " error: " + message;
+}

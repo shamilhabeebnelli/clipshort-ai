@@ -1,0 +1,333 @@
+module cstext;
+
+export fn pad_left(value, width) {
+  let text = str(round(value));
+  while (len(text) < width) {
+    text = "0" + text;
+  }
+  return text;
+}
+
+export fn fixed(value, places) {
+  let factor = 1;
+  let step = 0;
+  while (step < places) {
+    factor = factor * 10;
+    step = step + 1;
+  }
+  let scaled = round(value * factor);
+  let negative = false;
+  if (scaled < 0) {
+    negative = true;
+    scaled = 0 - scaled;
+  }
+  let whole = floor(scaled / factor);
+  let text = str(whole);
+  if (places > 0) {
+    let rest = str(scaled - whole * factor);
+    while (len(rest) < places) {
+      rest = "0" + rest;
+    }
+    text = text + "." + rest;
+  }
+  if (negative) {
+    return "-" + text;
+  }
+  return text;
+}
+
+export fn ass_time(seconds) {
+  let centis = round(seconds * 100);
+  if (centis < 0) {
+    centis = 0;
+  }
+  let hours = floor(centis / 360000);
+  let rest = centis - hours * 360000;
+  let minutes = floor(rest / 6000);
+  let rest2 = rest - minutes * 6000;
+  let secs = floor(rest2 / 100);
+  let frac = rest2 - secs * 100;
+  return str(hours) + ":" + pad_left(minutes, 2) + ":" + pad_left(secs, 2) + "." + pad_left(frac, 2);
+}
+
+export fn srt_time(seconds) {
+  let millis = round(seconds * 1000);
+  if (millis < 0) {
+    millis = 0;
+  }
+  let hours = floor(millis / 3600000);
+  let rest = millis - hours * 3600000;
+  let minutes = floor(rest / 60000);
+  let rest2 = rest - minutes * 60000;
+  let secs = floor(rest2 / 1000);
+  let frac = rest2 - secs * 1000;
+  return pad_left(hours, 2) + ":" + pad_left(minutes, 2) + ":" + pad_left(secs, 2) + "," + pad_left(frac, 3);
+}
+
+export fn clock_text(seconds) {
+  let total = floor(seconds);
+  if (total < 0) {
+    total = 0;
+  }
+  let hours = floor(total / 3600);
+  let rest = total - hours * 3600;
+  let minutes = floor(rest / 60);
+  let secs = rest - minutes * 60;
+  return pad_left(hours, 2) + ":" + pad_left(minutes, 2) + ":" + pad_left(secs, 2);
+}
+
+export fn short_clock(seconds) {
+  let total = floor(seconds);
+  if (total < 0) {
+    total = 0;
+  }
+  let minutes = floor(total / 60);
+  let secs = total - minutes * 60;
+  return str(minutes) + ":" + pad_left(secs, 2);
+}
+
+export fn human_duration(seconds) {
+  let total = round(seconds);
+  if (total < 60) {
+    return str(total) + "s";
+  }
+  let minutes = floor(total / 60);
+  let secs = total - minutes * 60;
+  if (minutes < 60) {
+    return str(minutes) + "m " + pad_left(secs, 2) + "s";
+  }
+  let hours = floor(minutes / 60);
+  let rest = minutes - hours * 60;
+  return str(hours) + "h " + pad_left(rest, 2) + "m";
+}
+
+export fn human_bytes(size) {
+  if (size < 1024) {
+    return str(size) + " B";
+  }
+  if (size < 1048576) {
+    return fixed(size / 1024, 1) + " KB";
+  }
+  if (size < 1073741824) {
+    return fixed(size / 1048576, 1) + " MB";
+  }
+  return fixed(size / 1073741824, 2) + " GB";
+}
+
+export fn bar(percent, width) {
+  let filled = round(percent / 100 * width);
+  if (filled < 0) {
+    filled = 0;
+  }
+  if (filled > width) {
+    filled = width;
+  }
+  let out = "";
+  let step = 0;
+  while (step < filled) {
+    out = out + "█";
+    step = step + 1;
+  }
+  while (step < width) {
+    out = out + "░";
+    step = step + 1;
+  }
+  return out;
+}
+
+export fn escape_html(text) {
+  let out = replace(str(text), "&", "&amp;");
+  out = replace(out, "<", "&lt;");
+  out = replace(out, ">", "&gt;");
+  return out;
+}
+
+export fn escape_ass(text) {
+  let out = replace(str(text), "\\", "");
+  out = replace(out, "{", "(");
+  out = replace(out, "}", ")");
+  out = replace(out, "\n", "\\N");
+  out = replace(out, "\r", "");
+  return out;
+}
+
+export fn clean(text) {
+  let parts = split(trim(str(text)), " ");
+  let kept = [];
+  for (part in parts) {
+    if (len(part) > 0) {
+      push(kept, part);
+    }
+  }
+  return join(kept, " ");
+}
+
+export fn starts_with(text, prefix) {
+  if (len(prefix) > len(text)) {
+    return false;
+  }
+  return slice(text, 0, len(prefix)) == prefix;
+}
+
+export fn strip_prefix(text, prefix) {
+  if (!starts_with(text, prefix)) {
+    return text;
+  }
+  return slice(text, len(prefix), len(text));
+}
+
+export fn first_word(text) {
+  let parts = split(trim(str(text)), " ");
+  for (part in parts) {
+    if (len(part) > 0) {
+      return part;
+    }
+  }
+  return "";
+}
+
+export fn words_after(text, count) {
+  let parts = split(trim(str(text)), " ");
+  let kept = [];
+  let seen = 0;
+  for (part in parts) {
+    if (len(part) > 0) {
+      if (seen >= count) {
+        push(kept, part);
+      }
+      seen = seen + 1;
+    }
+  }
+  return join(kept, " ");
+}
+
+export fn truncate(text, limit) {
+  if (len(text) <= limit) {
+    return text;
+  }
+  if (limit < 2) {
+    return slice(text, 0, limit);
+  }
+  return slice(text, 0, limit - 1) + "…";
+}
+
+export fn slug(text) {
+  let out = lower(str(text));
+  let allowed = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let result = "";
+  let index = 0;
+  while (index < len(out)) {
+    let letter = slice(out, index, index + 1);
+    if (contains(allowed, letter)) {
+      result = result + letter;
+    } else {
+      if (!(len(result) > 0 and slice(result, len(result) - 1, len(result)) == "-")) {
+        result = result + "-";
+      }
+    }
+    index = index + 1;
+  }
+  while (len(result) > 0 and slice(result, len(result) - 1, len(result)) == "-") {
+    result = slice(result, 0, len(result) - 1);
+  }
+  return result;
+}
+
+export fn base36(value) {
+  let digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+  let number = floor(abs(value));
+  if (number < 1) {
+    return "0";
+  }
+  let out = "";
+  while (number > 0) {
+    let rest = number - floor(number / 36) * 36;
+    out = slice(digits, rest, rest + 1) + out;
+    number = floor(number / 36);
+  }
+  return out;
+}
+
+export fn number_from(text) {
+  let parsed = parse_number(str(text));
+  if (is_err(parsed)) {
+    return nil;
+  }
+  return unwrap(parsed);
+}
+
+export fn contains_word(text, word) {
+  let parts = split(lower(str(text)), " ");
+  for (part in parts) {
+    if (part == lower(word)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export fn find_index(text, needle) {
+  let source = str(text);
+  let target = str(needle);
+  if (len(target) == 0) {
+    return 0;
+  }
+  let index = 0;
+  let last = len(source) - len(target);
+  while (index <= last) {
+    if (slice(source, index, index + len(target)) == target) {
+      return index;
+    }
+    index = index + 1;
+  }
+  return -1;
+}
+
+export fn after(text, needle) {
+  let index = find_index(text, needle);
+  if (index < 0) {
+    return "";
+  }
+  return slice(str(text), index + len(needle), len(str(text)));
+}
+
+export fn before(text, needle) {
+  let index = find_index(text, needle);
+  if (index < 0) {
+    return str(text);
+  }
+  return slice(str(text), 0, index);
+}
+
+export fn until_space(text) {
+  let source = str(text);
+  let index = 0;
+  while (index < len(source)) {
+    let letter = slice(source, index, index + 1);
+    if (letter == " " or letter == "\t" or letter == "\n" or letter == "\r") {
+      return slice(source, 0, index);
+    }
+    index = index + 1;
+  }
+  return source;
+}
+
+export fn seconds_from_stamp(value) {
+  if (type(value) == "number") {
+    return value;
+  }
+  let raw = str(value);
+  if (len(raw) == 0) {
+    return 0;
+  }
+  let cleaned = replace(raw, ",", ".");
+  let parts = split(cleaned, ":");
+  let total = 0;
+  for (part in parts) {
+    let piece = number_from(part);
+    if (piece != nil) {
+      total = total * 60 + piece;
+    }
+  }
+  return total;
+}
