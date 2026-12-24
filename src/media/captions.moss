@@ -1,0 +1,103 @@
+module cs_captions;
+import "../util/text.moss" as text;
+
+export fn wrap(value, max_chars) {
+  let words = split(trim(str(value)), " ");
+  let lines = [];
+  let current = "";
+  for (word in words) {
+    if (len(word) > 0) {
+      if (len(current) == 0) {
+        current = word;
+      } else {
+        if (len(current) + 1 + len(word) <= max_chars) {
+          current = current + " " + word;
+        } else {
+          push(lines, current);
+          current = word;
+        }
+      }
+    }
+  }
+  if (len(current) > 0) {
+    push(lines, current);
+  }
+  return lines;
+}
+
+export fn cues(segments, clip_start, clip_end, max_chars, lines_per_cue) {
+  let found = [];
+  for (segment in segments) {
+    let start = segment.start;
+    let finish = segment.end;
+    if (start < clip_start) {
+      start = clip_start;
+    }
+    if (finish > clip_end) {
+      finish = clip_end;
+    }
+    if (finish > start) {
+      let lines = wrap(segment.text, max_chars);
+      if (len(lines) > 0) {
+        let total = 0;
+        for (line in lines) {
+          total = total + len(line);
+        }
+        let index = 0;
+        let consumed = 0;
+        while (index < len(lines)) {
+          let chunk = [];
+          let taken = 0;
+          let chars = 0;
+          while (index < len(lines) and taken < lines_per_cue) {
+            push(chunk, lines[index]);
+            chars = chars + len(lines[index]);
+            consumed = consumed + len(lines[index]);
+            index = index + 1;
+            taken = taken + 1;
+          }
+          let from = start + (finish - start) * (consumed - chars) / total;
+          let to = start + (finish - start) * consumed / total;
+          push(found, { start: from, end: to, text: join(chunk, "\\N") });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+export fn ass(segments, clip_start, clip_end, width, height, family, max_chars, lines_per_cue) {
+  let font_size = round(height * 0.032);
+  let outline = round(font_size * 0.07);
+  let shadow = round(font_size * 0.04);
+  let margin_v = round(height * 0.09);
+  let margin_side = round(width * 0.06);
+  let header = "[Script Info]\nScriptType: v4.00+\nPlayResX: " + str(width) + "\nPlayResY: " + str(height) + "\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n";
+  let style = "Style: Clip," + family + "," + str(font_size) + ",&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1," + str(outline) + "," + str(shadow) + ",2," + str(margin_side) + "," + str(margin_side) + "," + str(margin_v) + ",1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+  let body = "";
+  for (cue in cues(segments, clip_start, clip_end, max_chars, lines_per_cue)) {
+    let line = "Dialogue: 0," + text.ass_time(cue.start - clip_start) + "," + text.ass_time(cue.end - clip_start) + ",Clip,,0,0,0,," + text.escape_ass(cue.text) + "\n";
+    body = body + line;
+  }
+  return header + style + body;
+}
+
+export fn srt(segments, clip_start, clip_end) {
+  let body = "";
+  let index = 1;
+  for (cue in cues(segments, clip_start, clip_end, 42, 2)) {
+    body = body + str(index) + "\n" + text.srt_time(cue.start - clip_start) + " --> " + text.srt_time(cue.end - clip_start) + "\n" + replace(cue.text, "\\N", "\n") + "\n\n";
+    index = index + 1;
+  }
+  return body;
+}
+
+export fn text_for(segments, clip_start, clip_end) {
+  let parts = [];
+  for (segment in segments) {
+    if (segment.end > clip_start and segment.start < clip_end) {
+      push(parts, segment.text);
+    }
+  }
+  return text.clean(join(parts, " "));
+}

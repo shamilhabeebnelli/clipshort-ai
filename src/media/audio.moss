@@ -1,0 +1,51 @@
+module cs_audio;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+
+fn level(raw) {
+  let cleaned = text.clean(raw);
+  if (cleaned == "-inf" or cleaned == "inf" or cleaned == "nan" or cleaned == "-nan") {
+    return -91;
+  }
+  let parsed = parse_number(cleaned);
+  if (is_err(parsed)) {
+    return -91;
+  }
+  let value = unwrap(parsed);
+  if (value < -91) {
+    return -91;
+  }
+  return value;
+}
+
+export fn envelope(source) {
+  let command = [config.ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-i", source, "-vn", "-af", "aresample=8000,astats=metadata=1:reset=1,ametadata=print:file=-", "-f", "null", "-"];
+  let answer = run(command, 600000);
+  if (is_err(answer)) {
+    return err("ffmpeg audio: " + error_of(answer));
+  }
+  let result = unwrap(answer);
+  if (result.status != 0) {
+    let reason = unwrap_or(bytes_text(result.stderr), "no reason given");
+    return err("ffmpeg could not read the audio: " + text.clean(reason));
+  }
+  let output = unwrap_or(bytes_text(result.stdout), "");
+  let frames = [];
+  let current = -1;
+  for (line in split(output, "\n")) {
+    if (text.starts_with(line, "frame:")) {
+      let rest = text.after(line, "pts_time:");
+      let value = text.number_from(text.until_space(rest));
+      if (value == nil) {
+        current = -1;
+      } else {
+        current = value;
+      }
+    } else {
+      if (text.starts_with(line, "lavfi.astats.Overall.RMS_level=") and current >= 0) {
+        push(frames, { t: current, db: level(text.after(line, "RMS_level=")) });
+      }
+    }
+  }
+  return ok(frames);
+}

@@ -1,0 +1,161 @@
+module cs_highlight;
+
+export fn score_of(db) {
+  let floor_db = -55;
+  if (db <= floor_db) {
+    return 0;
+  }
+  let value = (db - floor_db) / (0 - floor_db);
+  if (value > 1) {
+    return 1;
+  }
+  return value;
+}
+
+export fn curve(frames) {
+  let points = [];
+  for (frame in frames) {
+    push(points, { t: frame.t, s: score_of(frame.db) });
+  }
+  return points;
+}
+
+export fn evaluate(points, start, length) {
+  let total = 0;
+  let count = 0;
+  let quiet = 0;
+  let movement = 0;
+  let previous = -1;
+  for (point in points) {
+    if (point.t >= start and point.t < start + length) {
+      total = total + point.s;
+      count = count + 1;
+      if (point.s < 0.08) {
+        quiet = quiet + 1;
+      }
+      if (previous >= 0) {
+        movement = movement + abs(point.s - previous);
+      }
+      previous = point.s;
+    }
+  }
+  if (count == 0) {
+    return nil;
+  }
+  let mean = total / count;
+  let quiet_share = quiet / count;
+  let motion = 0;
+  if (count > 1) {
+    motion = movement / (count - 1);
+  }
+  return { score: mean * 0.7 + motion * 0.3 - quiet_share * 0.35, mean: mean, quiet: quiet_share };
+}
+
+export fn candidates(points, duration, length, step) {
+  let found = [];
+  let start = 2;
+  let last = duration - length - 1;
+  if (last < 0) {
+    last = 0;
+  }
+  while (start <= last) {
+    let evaluated = evaluate(points, start, length);
+    if (evaluated != nil) {
+      push(found, { start: start, end: start + length, score: evaluated.score, quiet: evaluated.quiet });
+    }
+    start = start + step;
+  }
+  return found;
+}
+
+fn by_score(items) {
+  let sorted = [];
+  for (item in items) {
+    push(sorted, item);
+  }
+  let index = 1;
+  while (index < len(sorted)) {
+    let item = sorted[index];
+    let cursor = index - 1;
+    while (cursor >= 0 and sorted[cursor].score < item.score) {
+      sorted[cursor + 1] = sorted[cursor];
+      cursor = cursor - 1;
+    }
+    sorted[cursor + 1] = item;
+    index = index + 1;
+  }
+  return sorted;
+}
+
+export fn by_start(items) {
+  let sorted = [];
+  for (item in items) {
+    push(sorted, item);
+  }
+  let index = 1;
+  while (index < len(sorted)) {
+    let item = sorted[index];
+    let cursor = index - 1;
+    while (cursor >= 0 and sorted[cursor].start > item.start) {
+      sorted[cursor + 1] = sorted[cursor];
+      cursor = cursor - 1;
+    }
+    sorted[cursor + 1] = item;
+    index = index + 1;
+  }
+  return sorted;
+}
+
+export fn pick(found, count, min_gap) {
+  let ranked = by_score(found);
+  let chosen = [];
+  for (candidate in ranked) {
+    if (len(chosen) < count) {
+      let far_enough = true;
+      for (other in chosen) {
+        if (abs(candidate.start - other.start) < min_gap) {
+          far_enough = false;
+        }
+      }
+      if (far_enough) {
+        push(chosen, candidate);
+      }
+    }
+  }
+  return by_start(chosen);
+}
+
+export fn spread(duration, length, count) {
+  let found = [];
+  if (duration <= length) {
+    push(found, { start: 0, end: duration, score: 0, quiet: 0 });
+    return found;
+  }
+  let room = floor(duration / length);
+  let take = count;
+  if (take > room) {
+    take = room;
+  }
+  if (take < 1) {
+    take = 1;
+  }
+  let usable = duration - length * take;
+  let gap = usable / (take + 1);
+  let index = 0;
+  while (index < take) {
+    let start = gap + index * (length + gap);
+    push(found, { start: start, end: start + length, score: 0, quiet: 0 });
+    index = index + 1;
+  }
+  return found;
+}
+
+export fn plan(frames, duration, length, count) {
+  let points = curve(frames);
+  let found = candidates(points, duration, length, 0.5);
+  let chosen = pick(found, count, length * 0.6);
+  if (len(chosen) == 0) {
+    return spread(duration, length, count);
+  }
+  return chosen;
+}

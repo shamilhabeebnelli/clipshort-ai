@@ -1,0 +1,134 @@
+module cs_transcript;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "../util/files.moss" as files;
+
+export fn provider() {
+  if (len(config.groq_key()) > 0) {
+    return "groq";
+  }
+  if (len(config.whisper_bin()) > 0 and len(config.whisper_model()) > 0) {
+    return "whisper";
+  }
+  return "none";
+}
+
+export fn extract_audio(source, dest) {
+  let command = [config.ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-i", source, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "flac", dest];
+  let answer = run(command, 600000);
+  if (is_err(answer)) {
+    return err("ffmpeg audio: " + error_of(answer));
+  }
+  let result = unwrap(answer);
+  if (result.status != 0) {
+    return err("ffmpeg could not extract audio: " + text.clean(unwrap_or(bytes_text(result.stderr), "")));
+  }
+  return ok(dest);
+}
+
+export fn segments_from_groq(body) {
+  let segments = [];
+  if (body.segments == nil) {
+    return segments;
+  }
+  for (segment in body.segments) {
+    push(segments, { start: segment.start, end: segment.end, text: text.clean(segment.text) });
+  }
+  return segments;
+}
+
+export fn segments_from_whisper(body) {
+  let segments = [];
+  if (body.transcription != nil) {
+    for (item in body.transcription) {
+      let from = text.seconds_from_stamp(item.timestamps.from);
+      let to = text.seconds_from_stamp(item.timestamps.to);
+      push(segments, { start: from, end: to, text: text.clean(item.text) });
+    }
+    return segments;
+  }
+  if (body.segments != nil) {
+    for (item in body.segments) {
+      let start = item.start;
+      let finish = item.end;
+      if (start == nil) {
+        start = item.t0 / 100;
+      }
+      if (finish == nil) {
+        finish = item.t1 / 100;
+      }
+      push(segments, { start: start, end: finish, text: text.clean(item.text) });
+    }
+  }
+  return segments;
+}
+
+fn via_groq(audio_path) {
+  let boundary = "----ClipShortSTT" + str(floor(clock() * 1000));
+  let data = read_bytes(audio_path);
+  if (is_err(data)) {
+    return err("cannot read the audio: " + error_of(data));
+  }
+  let fields = { model: config.groq_model(), response_format: "verbose_json", "timestamp_granularities[]": "segment" };
+  let parts = [];
+  for (name in keys(fields)) {
+    push(parts, bytes_from_text("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + str(fields[name]) + "\r\n"));
+  }
+  let head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.flac\"\r\nContent-Type: audio/flac\r\n\r\n";
+  push(parts, bytes_join([bytes_from_text(head), unwrap(data), bytes_from_text("\r\n")]));
+  push(parts, bytes_from_text("--" + boundary + "--\r\n"));
+  let body = bytes_join(parts);
+  let headers = { "content-type": "multipart/form-data; boundary=" + boundary, authorization: "Bearer " + config.groq_key() };
+  let answer = http_post_bytes("https://api.groq.com/openai/v1/audio/transcriptions", headers, body);
+  if (is_err(answer)) {
+    return err("groq: " + error_of(answer));
+  }
+  let reply = unwrap(answer);
+  let decoded = parse_json(unwrap_or(bytes_text(reply.body), ""));
+  if (is_err(decoded)) {
+    return err("groq answered with something that is not json");
+  }
+  let parsed = unwrap(decoded);
+  if (reply.status != 200) {
+    return err("groq said " + str(reply.status) + ": " + str(parsed.error.message));
+  }
+  return ok(segments_from_groq(parsed));
+}
+
+fn via_whisper(audio_path, work_dir) {
+  let prefix = work_dir + "/whisper";
+  let command = [config.whisper_bin(), "-m", config.whisper_model(), "-f", audio_path, "-oj", "-of", prefix, "-np", "-nt"];
+  let answer = run(command, 1800000);
+  if (is_err(answer)) {
+    return err("whisper: " + error_of(answer));
+  }
+  let result = unwrap(answer);
+  if (result.status != 0) {
+    return err("whisper failed: " + text.clean(unwrap_or(bytes_text(result.stderr), "")));
+  }
+  let loaded = files.read_json(prefix + ".json");
+  if (is_err(loaded)) {
+    return err("whisper wrote no transcript: " + error_of(loaded));
+  }
+  return ok(segments_from_whisper(unwrap(loaded)));
+}
+
+export fn transcribe(source, work_dir) {
+  let kind = provider();
+  if (kind == "none") {
+    return err("no transcriber is configured");
+  }
+  let audio = work_dir + "/stt.flac";
+  let extracted = extract_audio(source, audio);
+  if (is_err(extracted)) {
+    return extracted;
+  }
+  if (kind == "groq") {
+    let answer = via_groq(audio);
+    files.remove(audio);
+    return answer;
+  }
+  let answer = via_whisper(audio, work_dir);
+  files.remove(audio);
+  return answer;
+}

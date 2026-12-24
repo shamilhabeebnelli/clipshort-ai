@@ -1,0 +1,83 @@
+module cs_watermark;
+import "../util/text.moss" as text;
+import "../util/files.moss" as files;
+
+export fn label(watermark) {
+  if (watermark.mode == "text") {
+    return "\"" + text.truncate(watermark.text, 20) + "\"";
+  }
+  if (watermark.mode == "image") {
+    return "image";
+  }
+  return "off";
+}
+
+export fn position_label(position) {
+  if (position == "br") {
+    return "bottom right";
+  }
+  if (position == "bl") {
+    return "bottom left";
+  }
+  if (position == "tr") {
+    return "top right";
+  }
+  if (position == "tl") {
+    return "top left";
+  }
+  if (position == "center") {
+    return "center";
+  }
+  return "bottom right";
+}
+
+export fn valid_positions() {
+  return ["tl", "tr", "bl", "br", "center"];
+}
+
+fn place(position, margin, box_width, box_height) {
+  if (position == "tl") {
+    return { x: str(margin), y: str(margin) };
+  }
+  if (position == "tr") {
+    return { x: "W-" + box_width + "-" + str(margin), y: str(margin) };
+  }
+  if (position == "bl") {
+    return { x: str(margin), y: "H-" + box_height + "-" + str(margin) };
+  }
+  if (position == "center") {
+    return { x: "(W-" + box_width + ")/2", y: "(H-" + box_height + ")/2" };
+  }
+  return { x: "W-" + box_width + "-" + str(margin), y: "H-" + box_height + "-" + str(margin) };
+}
+
+export fn image_filter(watermark, width, height) {
+  if (watermark.image == "") {
+    return err("there is no watermark image to put on the clip");
+  }
+  if (!files.exists(watermark.image)) {
+    return err("the watermark image is gone: " + watermark.image);
+  }
+  let target = round(width * watermark.scale);
+  if (target < 24) {
+    target = 24;
+  }
+  let margin = round(min(width, height) * 0.03);
+  let spot = place(watermark.position, margin, "w", "h");
+  let alpha = text.fixed(watermark.opacity, 2);
+  let chain = "[1:v]scale=" + str(target) + ":-1,format=rgba,colorchannelmixer=aa=" + alpha + "[wm];";
+  return ok({ chain: chain, overlay: "[base][wm]overlay=" + spot.x + ":" + spot.y + "[v]" });
+}
+
+export fn text_filter(watermark, width, height, text_path) {
+  let size = round(height * 0.028);
+  if (size < 18) {
+    size = 18;
+  }
+  let margin = round(min(width, height) * 0.03);
+  let spot = place(watermark.position, margin, "tw", "th");
+  let alpha = text.fixed(watermark.opacity, 2);
+  let border = round(size * 0.06);
+  let chain = "drawtext=textfile=" + text_path + ":fontcolor=white@" + alpha + ":fontsize=" + str(size) + ":borderw=" + str(border) + ":bordercolor=black@0.55:x=" + spot.x + ":y=" + spot.y;
+  return ok({ chain: "", overlay: chain });
+}

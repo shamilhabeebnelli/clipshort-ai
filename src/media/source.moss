@@ -1,0 +1,112 @@
+module cs_source;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "../util/files.moss" as files;
+import "../telegram/client.moss" as tg;
+
+fn extension_of(path) {
+  let lowered = lower(str(path));
+  let options = [".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"];
+  for (option in options) {
+    if (files.ends_with(lowered, option)) {
+      return option;
+    }
+  }
+  return ".mp4";
+}
+
+export fn from_telegram(token, file_id, work_dir, title) {
+  let info = tg.get_file(token, file_id);
+  if (is_err(info)) {
+    return err("telegram would not hand over the file: " + error_of(info));
+  }
+  let file = unwrap(info);
+  let declared = 0;
+  if (file.file_size != nil) {
+    declared = file.file_size;
+  }
+  if (declared > config.max_input_bytes()) {
+    return err("the file is " + text.human_bytes(declared) + " and telegram lets a bot download " + text.human_bytes(config.max_input_bytes()) + " at most");
+  }
+  let dest = work_dir + "/input" + extension_of(file.file_path);
+  let saved = tg.download_file(token, file.file_path, dest);
+  if (is_err(saved)) {
+    return saved;
+  }
+  return ok({ path: dest, title: title, bytes: unwrap(saved) });
+}
+
+fn direct(url, dest) {
+  let answer = http_get_bytes(url, { "user-agent": "ClipShortAI/1.0" });
+  if (is_err(answer)) {
+    return err("download: " + error_of(answer));
+  }
+  let reply = unwrap(answer);
+  if (reply.status != 200) {
+    return err("the link answered " + str(reply.status));
+  }
+  if (bytes_len(reply.body) > config.max_input_bytes()) {
+    return err("the link is " + text.human_bytes(bytes_len(reply.body)) + " and this build takes " + text.human_bytes(config.max_input_bytes()) + " at most");
+  }
+  let written = write_bytes(dest, reply.body);
+  if (is_err(written)) {
+    return err("cannot save the download: " + error_of(written));
+  }
+  return ok(bytes_len(reply.body));
+}
+
+fn through_ytdlp(url, dest, work_dir) {
+  let command = [config.ytdlp(), "-q", "--no-warnings", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4", "-o", dest, url];
+  let answer = run(command, 900000);
+  if (is_err(answer)) {
+    return err("yt-dlp: " + error_of(answer));
+  }
+  let result = unwrap(answer);
+  if (result.status != 0) {
+    return err(text.clean(unwrap_or(bytes_text(result.stderr), "yt-dlp failed")));
+  }
+  if (!files.exists(dest)) {
+    return err("yt-dlp finished but wrote no file");
+  }
+  return ok(unwrap(file_size(dest)));
+}
+
+export fn from_url(url, work_dir) {
+  let looks_like_file = false;
+  let lowered = lower(url);
+  for (suffix in [".mp4", ".mov", ".mkv", ".webm", ".m4v"]) {
+    if (contains(lowered, suffix)) {
+      looks_like_file = true;
+    }
+  }
+  let dest = work_dir + "/input" + extension_of(url);
+  if (looks_like_file) {
+    let saved = direct(url, dest);
+    if (is_ok(saved)) {
+      return ok({ path: dest, title: url, bytes: unwrap(saved), via: "direct" });
+    }
+  }
+  let fetched = through_ytdlp(url, dest, work_dir);
+  if (is_ok(fetched)) {
+    return ok({ path: dest, title: url, bytes: unwrap(fetched), via: "yt-dlp" });
+  }
+  let saved = direct(url, dest);
+  if (is_ok(saved)) {
+    return ok({ path: dest, title: url, bytes: unwrap(saved), via: "direct" });
+  }
+  return err("could not fetch that link: " + error_of(fetched));
+}
+
+export fn prepare(source, work_dir, token) {
+  let made = files.ensure_dir(work_dir);
+  if (is_err(made)) {
+    return err("cannot make the work folder: " + error_of(made));
+  }
+  if (source.kind == "telegram") {
+    return from_telegram(token, source.file_id, work_dir, source.title);
+  }
+  if (source.kind == "url") {
+    return from_url(source.url, work_dir);
+  }
+  return err("there is nothing to download");
+}

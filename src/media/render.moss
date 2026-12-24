@@ -1,0 +1,145 @@
+module cs_render;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "./captions.moss" as captions;
+import "./watermark.moss" as watermark;
+
+export fn size_for(format) {
+  let long = config.out_height();
+  if (format == "vertical") {
+    return { width: round(long * 9 / 16), height: long };
+  }
+  return { width: long, height: round(long * 9 / 16) };
+}
+
+export fn label_for(format) {
+  if (format == "vertical") {
+    return "vertical 9:16";
+  }
+  return "horizontal 16:9";
+}
+
+export fn formats_for(choice) {
+  if (choice == "vertical") {
+    return ["vertical"];
+  }
+  if (choice == "horizontal") {
+    return ["horizontal"];
+  }
+  return ["vertical", "horizontal"];
+}
+
+fn caption_chars(format) {
+  if (format == "vertical") {
+    return 26;
+  }
+  return 42;
+}
+
+export fn build(source, clip, format, options, segments, probe, work_dir, tag, tight) {
+  let box = size_for(format);
+  let length = clip.end - clip.start;
+  let chain = "[0:v]fps=" + str(config.fps()) + ",scale=" + str(box.width) + ":" + str(box.height) + ":force_original_aspect_ratio=increase,crop=" + str(box.width) + ":" + str(box.height) + ",setsar=1";
+  if (options.captions and segments != nil and len(segments) > 0) {
+    let ass_path = work_dir + "/" + tag + ".ass";
+    let written = write_file(ass_path, captions.ass(segments, clip.start, clip.end, box.width, box.height, config.caption_family(), caption_chars(format), 2));
+    if (is_err(written)) {
+      return err("cannot write the captions: " + error_of(written));
+    }
+    chain = chain + ",ass=filename=" + ass_path + ":fontsdir=" + config.caption_fonts_dir();
+  }
+  chain = chain + "[base]";
+  let parts = [chain];
+  let extra_inputs = [];
+  if (options.watermark.mode == "image") {
+    let built = watermark.image_filter(options.watermark, box.width, box.height);
+    if (is_err(built)) {
+      return built;
+    }
+    let plan = unwrap(built);
+    parts = push(parts, plan.chain + plan.overlay);
+    extra_inputs = [options.watermark.image];
+  } else {
+    if (options.watermark.mode == "text") {
+      let text_path = work_dir + "/" + tag + ".wm.txt";
+      let written = write_file(text_path, options.watermark.text);
+      if (is_err(written)) {
+        return err("cannot write the watermark text: " + error_of(written));
+      }
+      let built = watermark.text_filter(options.watermark, box.width, box.height, text_path);
+      if (is_err(built)) {
+        return built;
+      }
+      parts = push(parts, "[base]" + unwrap(built).overlay + "[v]");
+    } else {
+      parts = push(parts, "[base]null[v]");
+    }
+  }
+  let audio = probe.has_audio;
+  if (audio) {
+    parts = push(parts, "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[a]");
+  }
+  let out_path = work_dir + "/" + tag + ".mp4";
+  let command = [config.ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-ss", text.fixed(clip.start, 3), "-i", source];
+  for (input in extra_inputs) {
+    push(command, "-i");
+    push(command, input);
+  }
+  push(command, "-filter_complex");
+  push(command, join(parts, ";"));
+  push(command, "-map");
+  push(command, "[v]");
+  if (audio) {
+    push(command, "-map");
+    push(command, "[a]");
+    push(command, "-c:a");
+    push(command, "aac");
+    push(command, "-b:a");
+    push(command, "192k");
+    push(command, "-ar");
+    push(command, "48000");
+  }
+  let crf = config.crf();
+  let max_rate = config.max_rate();
+  if (tight) {
+    crf = crf + 8;
+    max_rate = "7M";
+  }
+  let codec = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-maxrate", max_rate, "-bufsize", "28M", "-profile:v", "high", "-level", "5.1", "-pix_fmt", "yuv420p", "-r", str(config.fps()), "-g", str(config.fps() * 2), "-movflags", "+faststart"];
+  for (part in codec) {
+    push(command, part);
+  }
+  push(command, "-t");
+  push(command, text.fixed(length, 3));
+  push(command, out_path);
+  return ok({ command: command, path: out_path, width: box.width, height: box.height, duration: length });
+}
+
+export fn execute(command, timeout_ms) {
+  let started = clock();
+  let answer = run(command, timeout_ms);
+  let elapsed = clock() - started;
+  if (is_err(answer)) {
+    return err("ffmpeg: " + error_of(answer));
+  }
+  let result = unwrap(answer);
+  if (result.timed_out) {
+    return err("ffmpeg ran past " + str(round(timeout_ms / 1000)) + " seconds and was stopped");
+  }
+  if (result.status != 0) {
+    return err("ffmpeg failed: " + text.clean(unwrap_or(bytes_text(result.stderr), "no reason given")));
+  }
+  return ok({ elapsed: elapsed, command: command });
+}
+
+export fn thumbnail(source, at_seconds, out_path) {
+  let command = [config.ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-ss", text.fixed(at_seconds, 3), "-i", source, "-frames:v", "1", "-vf", "scale=480:-1", out_path];
+  let answer = run(command, 60000);
+  if (is_err(answer)) {
+    return err("thumbnail: " + error_of(answer));
+  }
+  if (unwrap(answer).status != 0) {
+    return err("thumbnail: ffmpeg could not take a frame");
+  }
+  return ok(out_path);
+}

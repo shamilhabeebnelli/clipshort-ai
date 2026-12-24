@@ -1,0 +1,79 @@
+module cs_probe;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+
+fn rate(value) {
+  let parts = split(str(value), "/");
+  if (len(parts) != 2) {
+    let single = text.number_from(value);
+    if (single == nil) {
+      return 0;
+    }
+    return single;
+  }
+  let top = text.number_from(parts[0]);
+  let bottom = text.number_from(parts[1]);
+  if (top == nil or bottom == nil) {
+    return 0;
+  }
+  if (bottom == 0) {
+    return 0;
+  }
+  return top / bottom;
+}
+
+export fn inspect(path) {
+  let command = [config.ffprobe(), "-v", "error", "-print_format", "json", "-show_format", "-show_streams", path];
+  let answer = run(command, 30000);
+  if (is_err(answer)) {
+    return err("ffprobe: " + error_of(answer));
+  }
+  let result = unwrap(answer);
+  if (result.status != 0) {
+    let reason = unwrap_or(bytes_text(result.stderr), "no reason given");
+    return err("ffprobe could not read the file: " + text.clean(reason));
+  }
+  let decoded = parse_json(unwrap_or(bytes_text(result.stdout), "{}"));
+  if (is_err(decoded)) {
+    return err("ffprobe answered with something that is not json");
+  }
+  return from_json(unwrap(decoded));
+}
+
+export fn from_json(body) {
+  let duration = 0;
+  if (body.format != nil) {
+    let from_format = text.number_from(body.format.duration);
+    if (from_format != nil) {
+      duration = from_format;
+    }
+  }
+  let width = 0;
+  let height = 0;
+  let fps = 0;
+  let has_audio = false;
+  let video_codec = "";
+  let audio_codec = "";
+  for (stream in body.streams) {
+    if (stream.codec_type == "video" and width == 0) {
+      width = stream.width;
+      height = stream.height;
+      fps = rate(stream.r_frame_rate);
+      video_codec = str(stream.codec_name);
+      if (duration == 0) {
+        let from_stream = text.number_from(stream.duration);
+        if (from_stream != nil) {
+          duration = from_stream;
+        }
+      }
+    }
+    if (stream.codec_type == "audio") {
+      has_audio = true;
+      audio_codec = str(stream.codec_name);
+    }
+  }
+  if (width == 0 or height == 0) {
+    return err("there is no video track in this file");
+  }
+  return ok({ duration: duration, width: width, height: height, fps: fps, has_audio: has_audio, video_codec: video_codec, audio_codec: audio_codec });
+}
