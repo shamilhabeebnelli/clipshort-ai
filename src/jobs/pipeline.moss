@@ -1,0 +1,220 @@
+module cs_pipeline;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "../util/files.moss" as files;
+import "../telegram/client.moss" as tg;
+import "../telegram/media.moss" as tgmedia;
+import "../media/source.moss" as source;
+import "../media/probe.moss" as probe;
+import "../media/audio.moss" as audio;
+import "../media/highlight.moss" as highlight;
+import "../media/transcript.moss" as transcript;
+import "../media/render.moss" as render;
+import "../app/ui.moss" as ui;
+import "./model.moss" as model;
+
+let pace = { last: 0 };
+
+fn touch(job) {
+  return model.save(config.jobs_dir(), job);
+}
+
+fn report(token, job, stage, percent, started) {
+  job.stage = stage;
+  job.progress = percent;
+  touch(job);
+  let now = clock();
+  if (percent < 100 and now - pace.last < 2) {
+    return nil;
+  }
+  pace.last = now;
+  let edited = tg.edit_message(token, job.chat_id, job.status_message_id, ui.progress_text(job, stage, percent, now - started), nil);
+  if (is_err(edited) and !contains(error_of(edited), "not modified")) {
+    print "progress edit failed: " + error_of(edited);
+  }
+  return nil;
+}
+
+fn cancelled(job) {
+  let fresh = model.load(config.jobs_dir(), job.id);
+  if (is_err(fresh)) {
+    return false;
+  }
+  return unwrap(fresh).state == "cancelled";
+}
+
+fn cleanup(job) {
+  let work = config.work_root() + "/" + job.id;
+  let listed = files.list(work);
+  if (is_ok(listed)) {
+    for (name in unwrap(listed)) {
+      files.remove(work + "/" + name);
+    }
+  }
+  return nil;
+}
+
+fn fail(token, job, reason, started) {
+  job.state = "failed";
+  job.error = reason;
+  job.finished_at = clock();
+  touch(job);
+  let edited = tg.edit_message(token, job.chat_id, job.status_message_id, ui.failed_text(job), nil);
+  if (is_err(edited)) {
+    print "could not report the failure: " + error_of(edited);
+  }
+  cleanup(job);
+  return err(reason);
+}
+
+fn stopped(token, job) {
+  job.state = "cancelled";
+  job.finished_at = clock();
+  touch(job);
+  tg.edit_message(token, job.chat_id, job.status_message_id, "<b>Cancelled</b> · <code>#" + job.id + "</code>", nil);
+  cleanup(job);
+  return ok(job);
+}
+
+export fn run(token, job) {
+  let started = clock();
+  job.state = "running";
+  job.started_at = started;
+  job.progress = 0;
+  touch(job);
+  report(token, job, "Fetching the source", 4, started);
+  let work = config.work_root() + "/" + job.id;
+  let prepared = source.prepare(job.source, work, token);
+  if (is_err(prepared)) {
+    return fail(token, job, error_of(prepared), started);
+  }
+  let input = unwrap(prepared).path;
+  let bytes = unwrap(prepared).bytes;
+  report(token, job, "Reading the video", 10, started);
+  let inspected = probe.inspect(input);
+  if (is_err(inspected)) {
+    return fail(token, job, error_of(inspected), started);
+  }
+  let info = unwrap(inspected);
+  if (info.duration > config.max_input_seconds()) {
+    return fail(token, job, "this video runs " + text.human_duration(info.duration) + " and the box takes " + text.human_duration(config.max_input_seconds()) + " at most", started);
+  }
+  if (cancelled(job)) {
+    return stopped(token, job);
+  }
+  report(token, job, "Listening to the audio", 18, started);
+  let frames = [];
+  let segments = [];
+  let notes = [];
+  if (len(job.note) > 0) {
+    push(notes, job.note);
+  }
+  if (info.has_audio) {
+    let envelope = audio.envelope(input);
+    if (is_ok(envelope)) {
+      frames = unwrap(envelope);
+    } else {
+      push(notes, "no audio envelope: " + error_of(envelope));
+    }
+  }
+  if (job.options.captions) {
+    let kind = transcript.provider();
+    if (kind == "none") {
+      push(notes, "no transcriber is configured, so the clips come back without captions");
+    } else {
+      report(token, job, "Reading the words", 28, started);
+      let spoken = transcript.transcribe(input, work);
+      if (is_ok(spoken)) {
+        segments = unwrap(spoken);
+      } else {
+        push(notes, "captions skipped: " + error_of(spoken));
+      }
+    }
+  }
+  if (cancelled(job)) {
+    return stopped(token, job);
+  }
+  report(token, job, "Finding the strongest moments", 34, started);
+  let clips = highlight.plan(frames, info.duration, job.options.length, job.options.clips);
+  let formats = render.formats_for(job.options.format);
+  let total = len(clips) * len(formats);
+  let produced = [];
+  let step = 0;
+  let index = 0;
+  for (clip in clips) {
+    index = index + 1;
+    if (cancelled(job)) {
+      return stopped(token, job);
+    }
+    for (format in formats) {
+      let tag = "clip" + str(index) + "_" + format;
+      let share = 0;
+      if (total > 0) {
+        share = 55 * step / total;
+      }
+      report(token, job, "Rendering " + render.label_for(format) + " · clip " + str(index) + "/" + str(len(clips)), 40 + share, started);
+      let built = render.build(input, clip, format, job.options, segments, info, work, tag, false);
+      if (is_err(built)) {
+        return fail(token, job, error_of(built), started);
+      }
+      let plan = unwrap(built);
+      let rendered = render.execute(plan.command, 1800000);
+      if (is_err(rendered)) {
+        return fail(token, job, error_of(rendered), started);
+      }
+      let size = unwrap_or(file_size(plan.path), 0);
+      if (size > config.max_upload_bytes()) {
+        let tighter = render.build(input, clip, format, job.options, segments, info, work, tag + "b", true);
+        if (is_ok(tighter)) {
+          let second = unwrap(tighter);
+          let again = render.execute(second.command, 1800000);
+          if (is_ok(again)) {
+            files.remove(plan.path);
+            plan = second;
+            size = unwrap_or(file_size(plan.path), 0);
+          }
+        }
+      }
+      if (size > config.max_upload_bytes()) {
+        return fail(token, job, "the " + render.label_for(format) + " clip came out " + text.human_bytes(size) + " and telegram takes " + text.human_bytes(config.max_upload_bytes()) + " through this bot", started);
+      }
+      let thumbnail_path = work + "/" + tag + ".jpg";
+      let thumb = render.thumbnail(plan.path, 1, thumbnail_path);
+      let thumb_file = nil;
+      if (is_ok(thumb)) {
+        thumb_file = unwrap(thumb);
+      }
+      report(token, job, "Uploading " + render.label_for(format) + " · clip " + str(index) + "/" + str(len(clips)), 92, started);
+      tg.chat_action(token, job.chat_id, "upload_video");
+      let caption = ui.clip_caption(job, index, len(clips), clip, render.label_for(format), size);
+      let sent = tgmedia.send_video(token, job.chat_id, plan.path, caption, { duration: clip.end - clip.start, width: plan.width, height: plan.height, filename: "clipshort-" + job.id + "-" + tag + ".mp4", thumbnail: thumb_file }, nil);
+      if (is_err(sent)) {
+        return fail(token, job, "telegram would not take the clip: " + error_of(sent), started);
+      }
+      push(produced, { format: format, start: clip.start, end: clip.end, size: size, width: plan.width, height: plan.height, message_id: unwrap(sent).message_id, elapsed: unwrap(rendered).elapsed });
+      files.remove(plan.path);
+      if (thumb_file != nil) {
+        files.remove(thumb_file);
+      }
+      step = step + 1;
+    }
+  }
+  job.clips = produced;
+  job.state = "done";
+  job.progress = 100;
+  job.stage = "done";
+  job.note = join(notes, "; ");
+  job.source_bytes = bytes;
+  job.finished_at = clock();
+  touch(job);
+  let summary = ui.done_text(job, job.finished_at - started);
+  if (len(job.note) > 0) {
+    summary = summary + "\n\n<i>" + text.escape_html(job.note) + "</i>";
+  }
+  let edited = tg.edit_message(token, job.chat_id, job.status_message_id, summary, nil);
+  if (is_err(edited)) {
+    print "could not report the finish: " + error_of(edited);
+  }
+  cleanup(job);
+  return ok(job);
+}

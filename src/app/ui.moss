@@ -1,0 +1,122 @@
+module cs_ui;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "../telegram/keyboards.moss" as kb;
+import "../media/watermark.moss" as watermark;
+
+fn mark(active, label) {
+  if (active) {
+    return "✓ " + label;
+  }
+  return label;
+}
+
+export fn source_line(probe) {
+  if (probe == nil) {
+    return "Source: the file you sent";
+  }
+  let audio = "no audio";
+  if (probe.has_audio) {
+    audio = "with audio";
+  }
+  return "Source: " + text.short_clock(probe.duration) + " · " + str(probe.width) + "×" + str(probe.height) + " · " + audio;
+}
+
+export fn caption_engine() {
+  let key = config.groq_key();
+  if (len(key) > 0) {
+    return "Groq whisper-large-v3";
+  }
+  if (len(config.whisper_bin()) > 0 and len(config.whisper_model()) > 0) {
+    return "whisper.cpp on this box";
+  }
+  return "nothing yet: set GROQ_API_KEY or the whisper binary";
+}
+
+export fn card(settings, probe) {
+  let shape = "vertical 9:16 + horizontal 16:9";
+  if (settings.format == "vertical") {
+    shape = "vertical 9:16";
+  }
+  if (settings.format == "horizontal") {
+    shape = "horizontal 16:9";
+  }
+  let captions = "off";
+  if (settings.captions) {
+    captions = "on";
+  }
+  let lines = ["<b>ClipShort AI</b> · 4K · 30 fps", "", source_line(probe), "Clips: " + str(settings.clips) + " × " + str(settings.length) + "s", "Layout: " + shape, "Captions: " + captions, "Watermark: " + watermark.label(settings.watermark) + " · " + watermark.position_label(settings.watermark.position)];
+  return join(lines, "\n");
+}
+
+export fn card_keys(settings, has_watermark_media) {
+  let format_row = [kb.button(mark(settings.format == "vertical", "Vertical"), "fmt:v"), kb.button(mark(settings.format == "both", "Both"), "fmt:b"), kb.button(mark(settings.format == "horizontal", "Horizontal"), "fmt:h")];
+  let length_row = [];
+  for (option in config.length_options()) {
+    push(length_row, kb.button(mark(settings.length == option, str(option) + "s"), "len:" + str(option)));
+  }
+  let clip_row = [];
+  for (option in config.clip_options()) {
+    if (option <= config.max_clips()) {
+      push(clip_row, kb.button(mark(settings.clips == option, str(option) + " clips"), "clips:" + str(option)));
+    }
+  }
+  let captions_label = mark(settings.captions, "Captions");
+  if (!settings.captions) {
+    captions_label = "Captions off";
+  }
+  let media_row = [kb.button(captions_label, "cap:toggle"), kb.button("Watermark: " + settings.watermark.mode, "wm:cycle"), kb.button("Place", "wm:pos")];
+  let action_row = [kb.button("Render 4K ▶", "go"), kb.button("Cancel", "cancel")];
+  return kb.keyboard([format_row, length_row, clip_row, media_row, action_row]);
+}
+
+export fn help_text() {
+  let lines = ["<b>ClipShort AI</b> cuts the strongest moments out of a video and posts them back as 4K clips at 30 fps.", "", "<b>Send a video</b> (up to " + text.human_bytes(config.max_input_bytes()) + ") or a link, then choose the shape and press Render.", "", "<b>Commands</b>", "/settings show the current choices", "/format vertical | horizontal | both", "/length 15 | 30 | 45 | 60", "/clips 1 | 3 | 5", "/captions on | off", "/watermark text &lt;words&gt; | off | pos tl|tr|bl|br|center", "/watermark image (send a PNG with this caption)", "/jobs the last jobs and how they ended", "/cancel &lt;id&gt; stop a queued job", "/limits what this box can and cannot do", "", "Every clip is rendered at 2160×3840 or 3840×2160, 30 fps, H.264, with the captions burned in."];
+  return join(lines, "\n");
+}
+
+export fn limits_text() {
+  let transcriber = "Captions need a transcriber: " + caption_engine() + ".";
+  let lines = ["<b>What this box can do</b>", "", "Input: a telegram file up to " + text.human_bytes(config.max_input_bytes()) + ", or a direct video link.", "Length: up to " + text.human_duration(config.max_input_seconds()) + " per video.", "Output: 4K only, 30 fps, " + str(config.out_height()) + " pixels on the short side. A 30 second clip takes about a minute of CPU here.", "", transcriber, "", "Telegram lets a bot download 20 MB without a local bot API server, which is why longer sources have to arrive as a link."];
+  return join(lines, "\n");
+}
+
+export fn settings_text(settings) {
+  let shape = "both shapes";
+  if (settings.format == "vertical") {
+    shape = "vertical 9:16";
+  }
+  if (settings.format == "horizontal") {
+    shape = "horizontal 16:9";
+  }
+  let captions = "off";
+  if (settings.captions) {
+    captions = "on";
+  }
+  let lines = ["<b>Your defaults</b>", "", "Layout: " + shape, "Clips: " + str(settings.clips) + " × " + str(settings.length) + "s", "Captions: " + captions, "Watermark: " + watermark.label(settings.watermark) + " · " + watermark.position_label(settings.watermark.position) + " · opacity " + text.fixed(settings.watermark.opacity, 2)];
+  return join(lines, "\n");
+}
+
+export fn progress_text(job, stage, percent, elapsed) {
+  let lines = ["<b>ClipShort AI</b> · <code>#" + job.id + "</code>", stage, text.bar(percent, 14) + " " + str(round(percent)) + "%", "elapsed " + text.short_clock(elapsed)];
+  return join(lines, "\n");
+}
+
+export fn queued_text(job) {
+  let lines = ["<b>Queued</b> · <code>#" + job.id + "</code>", str(job.options.clips) + " × " + str(job.options.length) + "s · " + job.options.format + " · 4K 30fps", "", "I will keep this message updated while it renders."];
+  return join(lines, "\n");
+}
+
+export fn done_text(job, elapsed) {
+  let lines = ["<b>Done</b> · <code>#" + job.id + "</code>", str(len(job.clips)) + " clips in " + text.short_clock(elapsed), "", "Send another video whenever you like."];
+  return join(lines, "\n");
+}
+
+export fn failed_text(job) {
+  return "<b>Job <code>#" + job.id + "</code> stopped</b>\n" + text.escape_html(job.error);
+}
+
+export fn clip_caption(job, index, total, clip, shape, size) {
+  let lines = ["Clip " + str(index) + "/" + str(total) + " · " + text.short_clock(clip.start) + "–" + text.short_clock(clip.end), shape + " · 4K 30fps · " + text.human_bytes(size), "<code>#" + job.id + "</code>"];
+  return join(lines, "\n");
+}

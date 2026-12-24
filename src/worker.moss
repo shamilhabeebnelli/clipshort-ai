@@ -1,0 +1,25 @@
+import "config.moss" as config;
+import "jobs/queue.moss" as queue;
+import "jobs/pipeline.moss" as pipeline;
+
+let token = config.token();
+
+if (len(token) == 0) {
+  print "set CLIPSHORT_TOKEN to the bot token from @BotFather and start this again";
+} else {
+  print "ClipShort worker is watching " + config.jobs_dir();
+  while (true) {
+    let job = queue.claim(config.jobs_dir());
+    if (job == nil) {
+      sleep(config.worker_poll() * 1000);
+    } else {
+      print "picked up job " + job.id;
+      let outcome = pipeline.run(token, job);
+      if (is_err(outcome)) {
+        print "job " + job.id + " stopped: " + error_of(outcome);
+      } else {
+        print "job " + job.id + " finished with " + str(len(unwrap(outcome).clips)) + " clips";
+      }
+    }
+  }
+}

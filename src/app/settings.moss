@@ -1,0 +1,53 @@
+module cs_settings;
+import "../config.moss" as config;
+import "../util/files.moss" as files;
+
+fn merge(base, extra) {
+  let out = {};
+  for (key in keys(base)) {
+    out[key] = base[key];
+  }
+  for (key in keys(extra)) {
+    if (type(extra[key]) == "map" and type(base[key]) == "map") {
+      out[key] = merge(base[key], extra[key]);
+    } else {
+      out[key] = extra[key];
+    }
+  }
+  return out;
+}
+
+export fn path(chat_id) {
+  return config.chats_dir() + "/" + str(chat_id) + ".json";
+}
+
+export fn load(chat_id) {
+  let defaults = config.default_settings();
+  let stored = files.read_json(path(chat_id));
+  if (is_err(stored)) {
+    return defaults;
+  }
+  return merge(defaults, unwrap(stored));
+}
+
+export fn save(chat_id, settings) {
+  files.ensure_dir(config.chats_dir());
+  return files.write_json(path(chat_id), settings);
+}
+
+export fn draft_path(chat_id) {
+  return config.drafts_dir() + "/" + str(chat_id) + ".json";
+}
+
+export fn save_draft(chat_id, draft) {
+  files.ensure_dir(config.drafts_dir());
+  return files.write_json(draft_path(chat_id), draft);
+}
+
+export fn load_draft(chat_id) {
+  return files.read_json(draft_path(chat_id));
+}
+
+export fn clear_draft(chat_id) {
+  return files.remove(draft_path(chat_id));
+}

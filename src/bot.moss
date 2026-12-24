@@ -1,0 +1,55 @@
+import "config.moss" as config;
+import "util/text.moss" as text;
+import "util/files.moss" as files;
+import "telegram/client.moss" as tg;
+import "app/router.moss" as router;
+
+let token = config.token();
+
+if (len(token) == 0) {
+  print "set CLIPSHORT_TOKEN to the bot token from @BotFather and start this again";
+} else {
+  files.ensure_dir(config.data_dir());
+  files.ensure_dir(config.jobs_dir());
+  files.ensure_dir(config.chats_dir());
+  files.ensure_dir(config.drafts_dir());
+  files.ensure_dir(config.work_root());
+  let me = tg.get_me(token);
+  if (is_err(me)) {
+    print "telegram refused the token: " + error_of(me);
+  } else {
+    print "ClipShort AI is up as @" + str(unwrap(me).username);
+  }
+  let offset = 0;
+  let stored = read_file(config.offset_path());
+  if (is_ok(stored)) {
+    let saved = text.number_from(trim(unwrap(stored)));
+    if (saved != nil) {
+      offset = saved;
+    }
+  }
+  print "listening for updates";
+  let failures = 0;
+  while (true) {
+    let round = tg.get_updates(token, offset, config.poll_hold());
+    if (is_err(round)) {
+      failures = failures + 1;
+      print "poll failed: " + error_of(round);
+      let wait = 3000 * failures;
+      if (wait > 30000) {
+        wait = 30000;
+      }
+      sleep(wait);
+    } else {
+      failures = 0;
+      let updates = unwrap(round);
+      for (update in updates) {
+        router.handle(token, update);
+        offset = update.update_id + 1;
+      }
+      if (len(updates) > 0) {
+        write_file(config.offset_path(), str(offset));
+      }
+    }
+  }
+}

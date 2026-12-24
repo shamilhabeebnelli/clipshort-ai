@@ -1,0 +1,283 @@
+module cs_router;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "../util/files.moss" as files;
+import "../telegram/client.moss" as tg;
+import "../jobs/model.moss" as model;
+import "../jobs/queue.moss" as queue;
+import "./commands.moss" as commands;
+import "./settings.moss" as settings;
+import "./ui.moss" as ui;
+
+fn reply(token, chat_id, body, keyboard) {
+  let sent = tg.send_message(token, chat_id, body, keyboard);
+  if (is_err(sent)) {
+    print "could not answer " + str(chat_id) + ": " + error_of(sent);
+  }
+  return sent;
+}
+
+fn user_of(message) {
+  if (message.from == nil) {
+    return 0;
+  }
+  return message.from.id;
+}
+
+fn guess_probe(media) {
+  let duration = 0;
+  if (media.duration != nil) {
+    duration = media.duration;
+  }
+  let width = 0;
+  if (media.width != nil) {
+    width = media.width;
+  }
+  let height = 0;
+  if (media.height != nil) {
+    height = media.height;
+  }
+  return { duration: duration, width: width, height: height, has_audio: true, fps: 0, video_codec: "", audio_codec: "" };
+}
+
+fn offer(token, chat_id, user_id, source, probe) {
+  let draft = { chat_id: chat_id, user_id: user_id, source: source, options: settings.load(chat_id), message_id: 0, created_at: clock() };
+  let sent = tg.send_message(token, chat_id, ui.card(draft.options, probe), ui.card_keys(draft.options, true));
+  if (is_err(sent)) {
+    reply(token, chat_id, "I could not show the choices: " + text.escape_html(error_of(sent)), nil);
+    return;
+  }
+  draft.message_id = unwrap(sent).message_id;
+  settings.save_draft(chat_id, draft);
+}
+
+fn offer_video(token, chat_id, user_id, media, title) {
+  let source = { kind: "telegram", file_id: media.file_id, title: title, duration: media.duration, width: media.width, height: media.height, size: media.file_size };
+  offer(token, chat_id, user_id, source, guess_probe(media));
+}
+
+fn offer_link(token, chat_id, user_id, body) {
+  let url = "";
+  let parts = split(body, " ");
+  for (part in parts) {
+    if (text.starts_with(part, "http://") or text.starts_with(part, "https://")) {
+      if (len(url) == 0) {
+        url = part;
+      }
+    }
+  }
+  if (len(url) == 0) {
+    reply(token, chat_id, "I could not find a link in that message.", nil);
+    return;
+  }
+  let source = { kind: "url", url: url, title: url, duration: 0, width: 0, height: 0, size: 0 };
+  offer(token, chat_id, user_id, source, nil);
+}
+
+fn handle_watermark_image(token, chat_id, message) {
+  if (message.document != nil) {
+    commands.store_watermark_image(token, chat_id, message.document.file_id);
+    return;
+  }
+  if (message.photo != nil) {
+    let sizes = message.photo;
+    let biggest = sizes[len(sizes) - 1];
+    commands.store_watermark_image(token, chat_id, biggest.file_id);
+    return;
+  }
+  reply(token, chat_id, "Attach the image to the /watermark image message and send it again.", nil);
+}
+
+fn handle_message(token, message) {
+  let chat_id = message.chat.id;
+  let user_id = user_of(message);
+  let marker = message.text;
+  if (marker == nil) {
+    marker = message.caption;
+  }
+  if (marker != nil and text.starts_with(marker, "/")) {
+    let command = lower(text.first_word(marker));
+    let rest = lower(text.clean(text.words_after(marker, 1)));
+    if (command == "/watermark" and rest == "image" and (message.photo != nil or message.document != nil)) {
+      handle_watermark_image(token, chat_id, message);
+      return;
+    }
+    commands.dispatch(token, chat_id, user_id, marker, message);
+    return;
+  }
+  if (message.video != nil) {
+    let title = message.video.file_name;
+    if (title == nil) {
+      title = "video";
+    }
+    offer_video(token, chat_id, user_id, message.video, title);
+    return;
+  }
+  if (message.animation != nil) {
+    offer_video(token, chat_id, user_id, message.animation, "animation");
+    return;
+  }
+  if (message.document != nil) {
+    let mime = str(message.document.mime_type);
+    if (text.starts_with(mime, "video/")) {
+      let title = message.document.file_name;
+      if (title == nil) {
+        title = "document";
+      }
+      offer_video(token, chat_id, user_id, message.document, title);
+      return;
+    }
+    reply(token, chat_id, "That document is not a video. Send an mp4, mov or mkv, or a link.", nil);
+    return;
+  }
+  if (message.photo != nil) {
+    reply(token, chat_id, "Send me a video, or send a picture with the caption /watermark image to keep it as a watermark.", nil);
+    return;
+  }
+  if (message.text != nil and (contains(message.text, "http://") or contains(message.text, "https://"))) {
+    offer_link(token, chat_id, user_id, message.text);
+    return;
+  }
+  reply(token, chat_id, "Send me a video or a link and I will cut 4K clips from it. /help explains the rest.", nil);
+}
+
+fn update_draft(token, callback) {
+  let chat_id = callback.message.chat.id;
+  let message_id = callback.message.message_id;
+  let data = str(callback.data);
+  let loaded = settings.load_draft(chat_id);
+  if (is_err(loaded)) {
+    tg.answer_callback(token, callback.id, "Send me a video first.");
+    return;
+  }
+  let draft = unwrap(loaded);
+  let options = draft.options;
+  if (data == "fmt:v") {
+    options.format = "vertical";
+  }
+  if (data == "fmt:b") {
+    options.format = "both";
+  }
+  if (data == "fmt:h") {
+    options.format = "horizontal";
+  }
+  if (text.starts_with(data, "len:")) {
+    let value = text.number_from(text.after(data, "len:"));
+    if (value != nil) {
+      options.length = round(value);
+    }
+  }
+  if (text.starts_with(data, "clips:")) {
+    let value = text.number_from(text.after(data, "clips:"));
+    if (value != nil) {
+      options.clips = round(value);
+    }
+  }
+  if (data == "cap:toggle") {
+    options.captions = !options.captions;
+  }
+  if (data == "wm:cycle") {
+    if (options.watermark.mode == "off") {
+      if (len(options.watermark.text) > 0) {
+        options.watermark.mode = "text";
+      } else {
+        if (files.exists(options.watermark.image)) {
+          options.watermark.mode = "image";
+        } else {
+          tg.answer_callback(token, callback.id, "Send /watermark text your words first.");
+        }
+      }
+    } else {
+      if (options.watermark.mode == "text") {
+        if (files.exists(options.watermark.image)) {
+          options.watermark.mode = "image";
+        } else {
+          options.watermark.mode = "off";
+        }
+      } else {
+        options.watermark.mode = "off";
+      }
+    }
+  }
+  if (data == "wm:pos") {
+    let order = ["br", "bl", "tr", "tl", "center"];
+    let current = options.watermark.position;
+    let next = "br";
+    let index = 0;
+    while (index < len(order)) {
+      if (order[index] == current) {
+        next = order[(index + 1) % len(order)];
+        index = len(order);
+      } else {
+        index = index + 1;
+      }
+    }
+    options.watermark.position = next;
+  }
+  draft.options = options;
+  settings.save_draft(chat_id, draft);
+  tg.answer_callback(token, callback.id, nil);
+  let edited = tg.edit_message(token, chat_id, message_id, ui.card(options, nil), ui.card_keys(options, true));
+  if (is_err(edited) and !contains(error_of(edited), "not modified")) {
+    print "could not update the card: " + error_of(edited);
+  }
+}
+
+fn start_job(token, callback) {
+  let chat_id = callback.message.chat.id;
+  let message_id = callback.message.message_id;
+  let loaded = settings.load_draft(chat_id);
+  if (is_err(loaded)) {
+    tg.answer_callback(token, callback.id, "Send me a video first.");
+    return;
+  }
+  let draft = unwrap(loaded);
+  let job = model.create(chat_id, draft.user_id, draft.source, draft.options);
+  let queued = tg.send_message(token, chat_id, ui.queued_text(job), nil);
+  if (is_err(queued)) {
+    tg.answer_callback(token, callback.id, "I could not start that job.");
+    return;
+  }
+  job.status_message_id = unwrap(queued).message_id;
+  let added = queue.enqueue(config.jobs_dir(), job);
+  if (is_err(added)) {
+    reply(token, chat_id, "I could not queue that job: " + text.escape_html(error_of(added)), nil);
+    return;
+  }
+  settings.save(chat_id, draft.options);
+  settings.clear_draft(chat_id);
+  tg.answer_callback(token, callback.id, "Queued");
+  tg.edit_message(token, chat_id, message_id, "<b>Queued</b> · <code>#" + job.id + "</code>\nWatch the message below for progress.", nil);
+}
+
+fn cancel_draft(token, callback) {
+  let chat_id = callback.message.chat.id;
+  settings.clear_draft(chat_id);
+  tg.answer_callback(token, callback.id, "Cancelled");
+  tg.edit_message(token, chat_id, callback.message.message_id, "Cancelled. Send another video whenever you like.", nil);
+}
+
+fn handle_callback(token, callback) {
+  let data = str(callback.data);
+  if (data == "go") {
+    start_job(token, callback);
+    return;
+  }
+  if (data == "cancel") {
+    cancel_draft(token, callback);
+    return;
+  }
+  update_draft(token, callback);
+}
+
+export fn handle(token, update) {
+  if (update.message != nil) {
+    handle_message(token, update.message);
+    return nil;
+  }
+  if (update.callback_query != nil) {
+    handle_callback(token, update.callback_query);
+    return nil;
+  }
+  return nil;
+}

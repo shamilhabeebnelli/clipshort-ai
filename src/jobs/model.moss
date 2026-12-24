@@ -1,0 +1,56 @@
+module cs_jobs;
+import "../util/text.moss" as text;
+
+export fn new_id(chat_id) {
+  let stamp = text.base36(floor(clock() * 1000));
+  let suffix = text.base36(round(chat_id) % 9973);
+  return stamp + suffix;
+}
+
+export fn create(chat_id, user_id, source, options) {
+  return { id: new_id(chat_id), chat_id: chat_id, user_id: user_id, created_at: clock(), state: "queued", stage: "waiting", progress: 0, note: "", source: source, options: options, status_message_id: 0, clips: [], error: "", started_at: 0, finished_at: 0 };
+}
+
+export fn path_for(dir, id) {
+  return dir + "/" + id + ".json";
+}
+
+export fn save(dir, job) {
+  return write_file(path_for(dir, job.id), json_stringify(job));
+}
+
+export fn load(dir, id) {
+  let text_of = read_file(path_for(dir, id));
+  if (is_err(text_of)) {
+    return err(error_of(text_of));
+  }
+  let parsed = parse_json(unwrap(text_of));
+  if (is_err(parsed)) {
+    return err("job " + id + " is not json");
+  }
+  return parsed;
+}
+
+export fn label(job) {
+  let format = job.options.format;
+  if (format == "both") {
+    format = "both shapes";
+  }
+  return "#" + job.id + " · " + str(job.options.clips) + " × " + str(job.options.length) + "s · " + format;
+}
+
+export fn state_word(job) {
+  if (job.state == "queued") {
+    return "queued";
+  }
+  if (job.state == "running") {
+    return "running";
+  }
+  if (job.state == "done") {
+    return "done";
+  }
+  if (job.state == "failed") {
+    return "failed";
+  }
+  return "cancelled";
+}

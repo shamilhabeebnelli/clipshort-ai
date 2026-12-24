@@ -1,0 +1,90 @@
+module cs_queue;
+import "../util/files.moss" as files;
+import "../util/text.moss" as text;
+import "./model.moss" as model;
+
+export fn enqueue(dir, job) {
+  let made = files.ensure_dir(dir);
+  if (is_err(made)) {
+    return made;
+  }
+  let saved = model.save(dir, job);
+  if (is_err(saved)) {
+    return saved;
+  }
+  let named = files.rename(model.path_for(dir, job.id), dir + "/" + job.id + ".queued.json");
+  if (is_err(named)) {
+    return named;
+  }
+  return ok(job.id);
+}
+
+export fn claim(dir) {
+  let listed = files.list(dir);
+  if (is_err(listed)) {
+    return nil;
+  }
+  for (name in unwrap(listed)) {
+    if (files.ends_with(name, ".queued.json")) {
+      let id = text.before(name, ".queued.json");
+      let moved = files.rename(dir + "/" + name, model.path_for(dir, id));
+      if (is_ok(moved)) {
+        let loaded = model.load(dir, id);
+        if (is_ok(loaded)) {
+          return unwrap(loaded);
+        }
+      }
+    }
+  }
+  return nil;
+}
+
+export fn recent(dir, limit) {
+  let listed = files.list(dir);
+  if (is_err(listed)) {
+    return [];
+  }
+  let found = [];
+  for (name in unwrap(listed)) {
+    if (files.ends_with(name, ".json")) {
+      let id = text.before(name, ".json");
+      let loaded = model.load(dir, id);
+      if (is_ok(loaded)) {
+        push(found, unwrap(loaded));
+      }
+    }
+  }
+  let sorted = [];
+  for (job in found) {
+    push(sorted, job);
+  }
+  let index = 1;
+  while (index < len(sorted)) {
+    let item = sorted[index];
+    let cursor = index - 1;
+    while (cursor >= 0 and sorted[cursor].created_at < item.created_at) {
+      sorted[cursor + 1] = sorted[cursor];
+      cursor = cursor - 1;
+    }
+    sorted[cursor + 1] = item;
+    index = index + 1;
+  }
+  if (len(sorted) > limit) {
+    let cut = [];
+    let step = 0;
+    while (step < limit) {
+      push(cut, sorted[step]);
+      step = step + 1;
+    }
+    return cut;
+  }
+  return sorted;
+}
+
+export fn find(dir, id) {
+  return model.load(dir, id);
+}
+
+export fn remove(dir, id) {
+  return files.remove(model.path_for(dir, id));
+}

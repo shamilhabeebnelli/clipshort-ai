@@ -1,0 +1,278 @@
+module cs_commands;
+import "../config.moss" as config;
+import "../util/text.moss" as text;
+import "../util/files.moss" as files;
+import "../telegram/client.moss" as tg;
+import "../jobs/queue.moss" as queue;
+import "../jobs/model.moss" as model;
+import "../media/watermark.moss" as watermark;
+import "./settings.moss" as settings;
+import "./ui.moss" as ui;
+
+fn reply(token, chat_id, body, keyboard) {
+  let sent = tg.send_message(token, chat_id, body, keyboard);
+  if (is_err(sent)) {
+    print "could not answer " + str(chat_id) + ": " + error_of(sent);
+  }
+  return sent;
+}
+
+export fn watermark_dir() {
+  return config.data_dir() + "/watermarks";
+}
+
+export fn watermark_path(chat_id) {
+  return watermark_dir() + "/" + str(chat_id) + ".img";
+}
+
+export fn dispatch(token, chat_id, user_id, raw, message) {
+  let command = lower(text.first_word(raw));
+  let rest = text.words_after(raw, 1);
+  if (command == "/start") {
+    reply(token, chat_id, "<b>ClipShort AI</b>\n\nSend me a video or a link and I will cut the strongest moments into 4K clips.\n\n" + ui.help_text(), nil);
+    return;
+  }
+  if (command == "/help") {
+    reply(token, chat_id, ui.help_text(), nil);
+    return;
+  }
+  if (command == "/limits") {
+    reply(token, chat_id, ui.limits_text(), nil);
+    return;
+  }
+  if (command == "/settings") {
+    reply(token, chat_id, ui.settings_text(settings.load(chat_id)), nil);
+    return;
+  }
+  if (command == "/format") {
+    set_format(token, chat_id, lower(text.clean(rest)));
+    return;
+  }
+  if (command == "/length") {
+    set_length(token, chat_id, rest);
+    return;
+  }
+  if (command == "/clips") {
+    set_clips(token, chat_id, rest);
+    return;
+  }
+  if (command == "/captions") {
+    set_captions(token, chat_id, lower(text.clean(rest)));
+    return;
+  }
+  if (command == "/watermark") {
+    set_watermark(token, chat_id, rest, message);
+    return;
+  }
+  if (command == "/jobs") {
+    list_jobs(token, chat_id);
+    return;
+  }
+  if (command == "/cancel") {
+    cancel_job(token, chat_id, text.clean(rest));
+    return;
+  }
+  reply(token, chat_id, "I do not know that command. /help lists them.", nil);
+}
+
+fn saved(token, chat_id, note) {
+  let current = settings.load(chat_id);
+  reply(token, chat_id, note + "\n\n" + ui.settings_text(current), nil);
+}
+
+fn set_format(token, chat_id, choice) {
+  let current = settings.load(chat_id);
+  if (choice == "vertical" or choice == "v") {
+    current.format = "vertical";
+  } else {
+    if (choice == "horizontal" or choice == "h") {
+      current.format = "horizontal";
+    } else {
+      if (choice == "both" or choice == "b") {
+        current.format = "both";
+      } else {
+        reply(token, chat_id, "Pick one of: vertical, horizontal, both.", nil);
+        return;
+      }
+    }
+  }
+  settings.save(chat_id, current);
+  saved(token, chat_id, "Layout set.");
+}
+
+fn set_length(token, chat_id, raw) {
+  let value = text.number_from(text.clean(raw));
+  if (value == nil or value < 5 or value > 120) {
+    reply(token, chat_id, "Give me a clip length in seconds between 5 and 120, for example /length 30.", nil);
+    return;
+  }
+  let current = settings.load(chat_id);
+  current.length = round(value);
+  settings.save(chat_id, current);
+  saved(token, chat_id, "Clip length set.");
+}
+
+fn set_clips(token, chat_id, raw) {
+  let value = text.number_from(text.clean(raw));
+  if (value == nil or value < 1 or value > config.max_clips()) {
+    reply(token, chat_id, "Give me a number of clips from 1 to " + str(config.max_clips()) + ".", nil);
+    return;
+  }
+  let current = settings.load(chat_id);
+  current.clips = round(value);
+  settings.save(chat_id, current);
+  saved(token, chat_id, "Clip count set.");
+}
+
+fn set_captions(token, chat_id, choice) {
+  let current = settings.load(chat_id);
+  if (choice == "on") {
+    current.captions = true;
+  } else {
+    if (choice == "off") {
+      current.captions = false;
+    } else {
+      reply(token, chat_id, "Say /captions on or /captions off.", nil);
+      return;
+    }
+  }
+  settings.save(chat_id, current);
+  let note = "Captions on.";
+  if (!current.captions) {
+    note = "Captions off.";
+  }
+  if (current.captions and ui.caption_engine() == "nothing yet: set GROQ_API_KEY or the whisper binary") {
+    note = note + " No transcriber is configured on this box, so clips will come back without burned captions.";
+  }
+  saved(token, chat_id, note);
+}
+
+fn set_watermark(token, chat_id, rest, message) {
+  let current = settings.load(chat_id);
+  let word = lower(text.first_word(rest));
+  let value = text.words_after(rest, 1);
+  if (word == "off" or len(text.clean(rest)) == 0) {
+    current.watermark.mode = "off";
+    settings.save(chat_id, current);
+    saved(token, chat_id, "Watermark off.");
+    return;
+  }
+  if (word == "text") {
+    if (len(text.clean(value)) == 0) {
+      reply(token, chat_id, "Give me the words: /watermark text @yourhandle", nil);
+      return;
+    }
+    current.watermark.text = text.clean(value);
+    current.watermark.mode = "text";
+    settings.save(chat_id, current);
+    saved(token, chat_id, "Watermark text set to \"" + text.escape_html(current.watermark.text) + "\".");
+    return;
+  }
+  if (word == "pos") {
+    let place = lower(text.clean(value));
+    let allowed = watermark.valid_positions();
+    let found = false;
+    for (option in allowed) {
+      if (option == place) {
+        found = true;
+      }
+    }
+    if (!found) {
+      reply(token, chat_id, "Positions: tl, tr, bl, br, center.", nil);
+      return;
+    }
+    current.watermark.position = place;
+    settings.save(chat_id, current);
+    saved(token, chat_id, "Watermark moved to " + watermark.position_label(place) + ".");
+    return;
+  }
+  if (word == "size") {
+    let size = text.number_from(text.clean(value));
+    if (size == nil or size < 0.05 or size > 0.4) {
+      reply(token, chat_id, "Watermark size is a share of the clip width, from 0.05 to 0.4. For example /watermark size 0.16", nil);
+      return;
+    }
+    current.watermark.scale = size;
+    settings.save(chat_id, current);
+    saved(token, chat_id, "Watermark size set.");
+    return;
+  }
+  if (word == "opacity") {
+    let alpha = text.number_from(text.clean(value));
+    if (alpha == nil or alpha < 0.1 or alpha > 1) {
+      reply(token, chat_id, "Opacity runs from 0.1 to 1. For example /watermark opacity 0.8", nil);
+      return;
+    }
+    current.watermark.opacity = alpha;
+    settings.save(chat_id, current);
+    saved(token, chat_id, "Watermark opacity set.");
+    return;
+  }
+  if (word == "image") {
+    reply(token, chat_id, "Send the PNG (or a photo) with the caption /watermark image and I will keep it as your watermark.", nil);
+    return;
+  }
+  current.watermark.text = text.clean(rest);
+  current.watermark.mode = "text";
+  settings.save(chat_id, current);
+  saved(token, chat_id, "Watermark text set to \"" + text.escape_html(current.watermark.text) + "\".");
+}
+
+export fn store_watermark_image(token, chat_id, file_id) {
+  let info = tg.get_file(token, file_id);
+  if (is_err(info)) {
+    reply(token, chat_id, "Telegram would not hand over that image: " + text.escape_html(error_of(info)), nil);
+    return;
+  }
+  let target = watermark_path(chat_id);
+  files.ensure_dir(watermark_dir());
+  let saved_file = tg.download_file(token, unwrap(info).file_path, target);
+  if (is_err(saved_file)) {
+    reply(token, chat_id, "I could not save that image: " + text.escape_html(error_of(saved_file)), nil);
+    return;
+  }
+  let current = settings.load(chat_id);
+  current.watermark.image = target;
+  current.watermark.mode = "image";
+  settings.save(chat_id, current);
+  reply(token, chat_id, "Watermark image saved (" + text.human_bytes(unwrap(saved_file)) + "). It goes on at " + watermark.position_label(current.watermark.position) + ".\n\n" + ui.settings_text(current), nil);
+}
+
+fn list_jobs(token, chat_id) {
+  let found = queue.recent(config.jobs_dir(), 8);
+  if (len(found) == 0) {
+    reply(token, chat_id, "No jobs yet. Send a video.", nil);
+    return;
+  }
+  let lines = ["<b>Recent jobs</b>", ""];
+  for (job in found) {
+    push(lines, "<code>#" + job.id + "</code> · " + model.state_word(job) + " · " + str(job.options.clips) + "×" + str(job.options.length) + "s · " + job.options.format);
+  }
+  reply(token, chat_id, join(lines, "\n"), nil);
+}
+
+fn cancel_job(token, chat_id, raw) {
+  let id = replace(text.clean(raw), "#", "");
+  if (len(id) == 0) {
+    reply(token, chat_id, "Which job? /cancel #id — /jobs lists the ids.", nil);
+    return;
+  }
+  let loaded = queue.find(config.jobs_dir(), id);
+  if (is_err(loaded)) {
+    reply(token, chat_id, "There is no job " + text.escape_html(id) + ".", nil);
+    return;
+  }
+  let job = unwrap(loaded);
+  if (job.chat_id != chat_id) {
+    reply(token, chat_id, "That job belongs to another chat.", nil);
+    return;
+  }
+  if (job.state == "done" or job.state == "failed") {
+    reply(token, chat_id, "That job already finished.", nil);
+    return;
+  }
+  job.state = "cancelled";
+  job.note = "cancelled by the sender";
+  model.save(config.jobs_dir(), job);
+  reply(token, chat_id, "Job <code>#" + job.id + "</code> is cancelled.", nil);
+}
