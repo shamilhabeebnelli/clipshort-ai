@@ -1,4 +1,9 @@
+FROM aiogram/telegram-bot-api:latest AS botapi
+
 FROM node:22-bookworm-slim
+
+COPY --from=botapi /usr/local/bin/telegram-bot-api /usr/local/bin/telegram-bot-api
+RUN /usr/local/bin/telegram-bot-api --version || echo "the local bot api server binary does not run here"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core ca-certificates git yt-dlp \

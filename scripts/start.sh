@@ -1,12 +1,30 @@
 #!/bin/bash
 set -u
 MOSS_ENTRY="${MOSS_ENTRY:-/opt/moss/bin/moss.js}"
+apiserver=""
+if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
+  mkdir -p /data/botapi
+  telegram-bot-api --api-id="$TELEGRAM_API_ID" --api-hash="$TELEGRAM_API_HASH" --local --http-port=8081 --dir=/data/botapi --log=/data/botapi.log &
+  apiserver=$!
+  ready=0
+  for i in $(seq 1 30); do
+    if (echo > /dev/tcp/127.0.0.1/8081) >/dev/null 2>&1; then ready=1; break; fi
+    sleep 1
+  done
+  if [ "$ready" = "1" ]; then
+    export TELEGRAM_API_BASE="http://127.0.0.1:8081"
+  else
+    echo "the local bot api server did not open its port; using the public api"
+    kill -TERM $apiserver 2>/dev/null || true
+    apiserver=""
+  fi
+fi
 node "$MOSS_ENTRY" /app/src/worker.moss &
 worker=$!
 node "$MOSS_ENTRY" /app/src/bot.moss &
 bot=$!
-trap 'kill -TERM $worker $bot 2>/dev/null || true' INT TERM
+trap 'kill -TERM $worker $bot $apiserver 2>/dev/null || true' INT TERM
 wait -n
-kill -TERM $worker $bot 2>/dev/null || true
+kill -TERM $worker $bot $apiserver 2>/dev/null || true
 sleep 2
 exit 1
