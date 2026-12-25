@@ -39,7 +39,7 @@ export fn post_multipart(token, method, fields, uploads) {
   let body = unwrap(composed).body;
   let boundary = unwrap(composed).boundary;
   let url = config.api_base() + "/bot" + token + "/" + method;
-  let answer = http_post_bytes(url, { "content-type": "multipart/form-data; boundary=" + boundary }, body);
+  let answer = http_post_bytes_for(url, { "content-type": "multipart/form-data; boundary=" + boundary }, body, 300000);
   if (is_err(answer)) {
     return err(method + ": " + error_of(answer));
   }
