@@ -1,16 +1,9 @@
-FROM debian:bookworm-slim AS botapi
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential cmake git zlib1g-dev libssl-dev ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-RUN git clone --quiet --recursive https://github.com/tdlib/telegram-bot-api.git /src \
-    && cd /src \
-    && cmake -DCMAKE_BUILD_TYPE=Release -B build . \
-    && cmake --build build --target telegram-bot-api -j 2
+FROM aiogram/telegram-bot-api:latest AS botapi
 
 FROM node:22-bookworm-slim
 
-COPY --from=botapi /src/build/telegram-bot-api /usr/local/bin/telegram-bot-api
+COPY --from=botapi /usr/local/bin/telegram-bot-api /usr/local/bin/telegram-bot-api
+COPY --from=botapi /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
 RUN /usr/local/bin/telegram-bot-api --version || echo "the local bot api server binary does not run here"
 
 RUN apt-get update \
