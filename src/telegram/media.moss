@@ -39,7 +39,7 @@ export fn post_multipart(token, method, fields, uploads) {
   let body = unwrap(composed).body;
   let boundary = unwrap(composed).boundary;
   let url = config.api_base() + "/bot" + token + "/" + method;
-  let answer = http_post_bytes_for(url, { "content-type": "multipart/form-data; boundary=" + boundary }, body, 300000);
+  let answer = http_post_bytes_for(url, { "content-type": "multipart/form-data; boundary=" + boundary }, body, 90000);
   if (is_err(answer)) {
     return err(method + ": " + error_of(answer));
   }
@@ -77,7 +77,7 @@ export fn send_video(token, chat_id, path, caption, info, keyboard) {
   }
   let attempt = 0;
   let last = "";
-  while (attempt < 3) {
+  while (attempt < 4) {
     attempt = attempt + 1;
     let sent = post_multipart(token, "sendVideo", fields, uploads);
     if (is_ok(sent)) {
@@ -87,10 +87,10 @@ export fn send_video(token, chat_id, path, caption, info, keyboard) {
     if (!worth_another_try(last)) {
       return err(last);
     }
-    if (attempt < 3) {
-      print "sendVideo could not reach telegram, try " + str(attempt) + " of 3 failed: " + last;
+    if (attempt < 4) {
+      print "sendVideo could not reach telegram, try " + str(attempt) + " of 4 failed: " + last;
       sleep(attempt * 2500);
     }
   }
-  return err("after 3 tries: " + last);
+  return err("after 4 tries: " + last);
 }
