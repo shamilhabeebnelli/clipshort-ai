@@ -16,11 +16,11 @@ if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
     find /data/botapi -type f -delete 2>/dev/null || true
     ( while true; do find /data/botapi -type f -mmin +120 -delete 2>/dev/null; sleep 900; done ) &
     ( while true; do
-        total=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo)
-        avail=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)
-        rss=$(ps -eo rss,comm 2>/dev/null | grep -E 'node|telegram-bot' | awk '{s+=$1} END{printf "%d", s/1024}')
-        echo "usage: $((total-avail))MB of ${total}MB used, our processes ${rss}MB"
-        sleep 60
+        limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null)
+        cur=$(cat /sys/fs/cgroup/memory.current 2>/dev/null)
+        rss=$(for p in $(pgrep -f 'moss.js|telegram-bot-api' 2>/dev/null); do awk '/VmRSS/{print $2}' /proc/$p/status 2>/dev/null; done | awk '{t+=$1} END{printf "%d", t/1024}')
+        echo "usage: cgroup ${cur:-0} bytes of ${limit:-unknown}, our processes ${rss}MB"
+        sleep 30
       done ) &
   else
     echo "the local bot api server did not open its port; using the public api"
