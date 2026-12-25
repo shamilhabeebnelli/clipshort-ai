@@ -18,7 +18,12 @@ fn extension_of(path) {
 export fn from_telegram(token, file_id, work_dir, title) {
   let info = tg.get_file(token, file_id);
   if (is_err(info)) {
-    return err("telegram would not hand over the file: " + error_of(info));
+    let why = error_of(info);
+    if (contains(why, "too big")) {
+      return err("Telegram will not let a bot download a file bigger than " + text.human_bytes(config.max_input_bytes()) + ", and this one is over that. Send a link to the video instead, or a shorter file.");
+    }
+    print "getFile failed: " + why;
+    return err("Telegram would not hand over that file just now. Try sending it again, or send a link to the video instead.");
   }
   let file = unwrap(info);
   let declared = 0;

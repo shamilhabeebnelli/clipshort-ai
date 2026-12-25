@@ -189,7 +189,8 @@ export fn run(token, job) {
       let caption = ui.clip_caption(job, index, len(clips), clip, render.label_for(format), size);
       let sent = tgmedia.send_video(token, job.chat_id, plan.path, caption, { duration: clip.end - clip.start, width: plan.width, height: plan.height, filename: "clipshort-" + job.id + "-" + tag + ".mp4", thumbnail: thumb_file }, nil);
       if (is_err(sent)) {
-        push(notes, "the " + render.label_for(format) + " clip for clip " + str(index) + "/" + str(len(clips)) + " did not go up: " + error_of(sent));
+        print "sendVideo failed for " + format + ": " + error_of(sent);
+        push(notes, "the " + render.label_for(format) + " clip (clip " + str(index) + "/" + str(len(clips)) + ", " + text.human_bytes(size) + ") did not go up: Telegram did not accept the upload after three tries.");
       } else {
         push(produced, { format: format, start: clip.start, end: clip.end, size: size, width: plan.width, height: plan.height, message_id: unwrap(sent).message_id, elapsed: unwrap(rendered).elapsed });
         files.remove(plan.path);

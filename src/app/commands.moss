@@ -232,7 +232,8 @@ fn set_watermark(token, chat_id, rest, message) {
 export fn store_watermark_image(token, chat_id, file_id) {
   let info = tg.get_file(token, file_id);
   if (is_err(info)) {
-    reply(token, chat_id, "Telegram would not hand over that image: " + text.escape_html(error_of(info)), nil);
+    print "getFile failed for an image: " + error_of(info);
+    reply(token, chat_id, "Telegram would not hand over that image just now. Try sending it again.", nil);
     return;
   }
   let target = watermark_path(chat_id);
