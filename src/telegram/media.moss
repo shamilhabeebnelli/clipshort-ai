@@ -59,6 +59,13 @@ export fn post_multipart(token, method, fields, uploads) {
   return ok(decoded.result);
 }
 
+fn worth_another_try(reason) {
+  if (contains(reason, "connect") or contains(reason, "ETIMEDOUT") or contains(reason, "ENETUNREACH") or contains(reason, "ECONNRESET") or contains(reason, "EPIPE") or contains(reason, "socket hang up") or contains(reason, "other side closed")) {
+    return true;
+  }
+  return false;
+}
+
 export fn send_video(token, chat_id, path, caption, info, keyboard) {
   let fields = { chat_id: chat_id, caption: caption, parse_mode: "HTML", supports_streaming: "true", duration: str(round(info.duration)), width: str(info.width), height: str(info.height) };
   if (keyboard != nil) {
@@ -68,5 +75,22 @@ export fn send_video(token, chat_id, path, caption, info, keyboard) {
   if (info.thumbnail != nil) {
     push(uploads, { field: "thumbnail", path: info.thumbnail, filename: "thumb.jpg", mime: "image/jpeg" });
   }
-  return post_multipart(token, "sendVideo", fields, uploads);
+  let attempt = 0;
+  let last = "";
+  while (attempt < 3) {
+    attempt = attempt + 1;
+    let sent = post_multipart(token, "sendVideo", fields, uploads);
+    if (is_ok(sent)) {
+      return sent;
+    }
+    last = error_of(sent);
+    if (!worth_another_try(last)) {
+      return err(last);
+    }
+    if (attempt < 3) {
+      print "sendVideo could not reach telegram, try " + str(attempt) + " of 3 failed: " + last;
+      sleep(attempt * 2500);
+    }
+  }
+  return err("after 3 tries: " + last);
 }

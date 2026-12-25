@@ -189,15 +189,26 @@ export fn run(token, job) {
       let caption = ui.clip_caption(job, index, len(clips), clip, render.label_for(format), size);
       let sent = tgmedia.send_video(token, job.chat_id, plan.path, caption, { duration: clip.end - clip.start, width: plan.width, height: plan.height, filename: "clipshort-" + job.id + "-" + tag + ".mp4", thumbnail: thumb_file }, nil);
       if (is_err(sent)) {
-        return fail(token, job, "telegram would not take the clip: " + error_of(sent), started);
-      }
-      push(produced, { format: format, start: clip.start, end: clip.end, size: size, width: plan.width, height: plan.height, message_id: unwrap(sent).message_id, elapsed: unwrap(rendered).elapsed });
-      files.remove(plan.path);
-      if (thumb_file != nil) {
-        files.remove(thumb_file);
+        push(notes, "the " + render.label_for(format) + " clip for clip " + str(index) + "/" + str(len(clips)) + " did not go up: " + error_of(sent));
+      } else {
+        push(produced, { format: format, start: clip.start, end: clip.end, size: size, width: plan.width, height: plan.height, message_id: unwrap(sent).message_id, elapsed: unwrap(rendered).elapsed });
+        files.remove(plan.path);
+        if (thumb_file != nil) {
+          files.remove(thumb_file);
+        }
       }
       step = step + 1;
+      if (step < total) {
+        sleep(4000);
+      }
     }
+  }
+  if (len(produced) == 0) {
+    let why = join(notes, "; ");
+    if (len(why) == 0) {
+      why = "no clip could be rendered and sent";
+    }
+    return fail(token, job, why, started);
   }
   job.clips = produced;
   job.state = "done";
