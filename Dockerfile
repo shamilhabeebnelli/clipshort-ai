@@ -2,9 +2,14 @@ FROM aiogram/telegram-bot-api:latest AS botapi
 
 FROM node:22-bookworm-slim
 
-COPY --from=botapi /usr/local/bin/telegram-bot-api /usr/local/bin/telegram-bot-api
-COPY --from=botapi /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1
-RUN /usr/local/bin/telegram-bot-api --version || echo "the local bot api server binary does not run here"
+RUN mkdir -p /opt/musl
+COPY --from=botapi /usr/local/bin/telegram-bot-api /opt/musl/telegram-bot-api
+COPY --from=botapi /lib/ld-musl-x86_64.so.1 /opt/musl/ld-musl-x86_64.so.1
+COPY --from=botapi /usr/lib/libstdc++.so.6 /opt/musl/libstdc++.so.6
+COPY --from=botapi /usr/lib/libssl.so.3 /opt/musl/libssl.so.3
+COPY --from=botapi /usr/lib/libcrypto.so.3 /opt/musl/libcrypto.so.3
+COPY --from=botapi /usr/lib/libz.so.1 /opt/musl/libz.so.1
+RUN /opt/musl/ld-musl-x86_64.so.1 --library-path /opt/musl /opt/musl/telegram-bot-api --version || echo "the local bot api server binary does not run here"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core ca-certificates git yt-dlp \

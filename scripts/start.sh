@@ -4,7 +4,7 @@ MOSS_ENTRY="${MOSS_ENTRY:-/opt/moss/bin/moss.js}"
 apiserver=""
 if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
   mkdir -p /data/botapi
-  telegram-bot-api --api-id="$TELEGRAM_API_ID" --api-hash="$TELEGRAM_API_HASH" --local --http-port=8081 --dir=/data/botapi --log=/data/botapi.log &
+  /opt/musl/ld-musl-x86_64.so.1 --library-path /opt/musl /opt/musl/telegram-bot-api --api-id="$TELEGRAM_API_ID" --api-hash="$TELEGRAM_API_HASH" --local --http-port=8081 --dir=/data/botapi --log=/data/botapi.log &
   apiserver=$!
   ready=0
   for i in $(seq 1 30); do
