@@ -6,7 +6,7 @@ RUN apt-get update \
 
 RUN git clone --quiet https://github.com/shamilhabeebnelli/moss /opt/moss \
     && cd /opt/moss \
-    && git checkout --quiet 3b1398be71c0cdbe2d4e62ce47a3d58bf470d716
+    && git checkout --quiet 5fbbc72e9d365d0bece3286607c530b742ac9adb
 
 WORKDIR /app
 COPY moss.manifest.moss ./

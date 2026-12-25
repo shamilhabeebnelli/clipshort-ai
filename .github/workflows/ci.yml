@@ -17,7 +17,7 @@ jobs:
         run: |
           git clone --quiet https://github.com/shamilhabeebnelli/moss /tmp/moss
           cd /tmp/moss
-          git checkout --quiet 3b1398be71c0cdbe2d4e62ce47a3d58bf470d716
+          git checkout --quiet 5fbbc72e9d365d0bece3286607c530b742ac9adb
       - name: every file compiles and checks
         run: |
           for file in $(find src -name '*.moss'); do

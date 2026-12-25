@@ -180,5 +180,9 @@ Two changes, both in the language itself:
   is what lets two processes agree on who owns a job without a lock.
 - `http_post` counted a request body in characters rather than bytes, so any message with a `·` or a
   `×` in it was cut short on the wire and the server saw half a request. It now counts bytes.
+- The HTTP client had a fixed 65 second limit, and a 4K clip going up to Telegram from Railway took
+  longer than that: the first real job died at `sendVideo` with a timeout. moss gained
+  `http_post_bytes_for(url, headers, bytes, timeout_ms)` and `http_get_bytes_for`, and the upload uses
+  a five minute budget.
 
 Neither is a workaround in the bot; both are moss features with tests in the moss repository.
