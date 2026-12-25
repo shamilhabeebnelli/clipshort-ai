@@ -13,6 +13,15 @@ if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
   done
   if [ "$ready" = "1" ]; then
     export TELEGRAM_API_BASE="http://127.0.0.1:8081"
+    find /data/botapi -type f -delete 2>/dev/null || true
+    ( while true; do find /data/botapi -type f -mmin +120 -delete 2>/dev/null; sleep 900; done ) &
+    ( while true; do
+        total=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo)
+        avail=$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)
+        rss=$(ps -eo rss,comm 2>/dev/null | grep -E 'node|telegram-bot' | awk '{s+=$1} END{printf "%d", s/1024}')
+        echo "usage: $((total-avail))MB of ${total}MB used, our processes ${rss}MB"
+        sleep 60
+      done ) &
   else
     echo "the local bot api server did not open its port; using the public api"
     kill -TERM $apiserver 2>/dev/null || true

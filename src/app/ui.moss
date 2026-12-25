@@ -75,9 +75,16 @@ export fn help_text() {
   return join(lines, "\n");
 }
 
+fn limit_line() {
+  if (config.local_api()) {
+    return "Downloads go through a local bot API server on this box, so a file up to " + text.human_bytes(config.max_input_bytes()) + " arrives directly.";
+  }
+  return "Telegram lets a bot download 20 MB without a local bot API server, which is why longer sources have to arrive as a link.";
+}
+
 export fn limits_text() {
   let transcriber = "Captions need a transcriber: " + caption_engine() + ".";
-  let lines = ["<b>What this box can do</b>", "", "Input: a telegram file up to " + text.human_bytes(config.max_input_bytes()) + ", or a direct video link.", "Length: up to " + text.human_duration(config.max_input_seconds()) + " per video.", "Output: 4K only, 30 fps, " + str(config.out_height()) + " pixels on the short side. A 30 second clip takes about a minute of CPU here.", "", transcriber, "", "Telegram lets a bot download 20 MB without a local bot API server, which is why longer sources have to arrive as a link."];
+  let lines = ["<b>What this box can do</b>", "", "Input: a telegram file up to " + text.human_bytes(config.max_input_bytes()) + ", or a direct video link.", "Length: up to " + text.human_duration(config.max_input_seconds()) + " per video.", "Output: 4K only, 30 fps, " + str(config.out_height()) + " pixels on the short side. A 30 second clip takes about a minute of CPU here.", "", transcriber, "", limit_line()];
   return join(lines, "\n");
 }
 

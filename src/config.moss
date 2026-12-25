@@ -95,7 +95,14 @@ export fn max_input_seconds() {
   return number("MAX_INPUT_SECONDS", 900);
 }
 
+export fn local_api() {
+  return contains(value("TELEGRAM_API_BASE", ""), "127.0.0.1");
+}
+
 export fn max_input_bytes() {
+  if (local_api()) {
+    return number("MAX_INPUT_BYTES", 250000000);
+  }
   return number("MAX_INPUT_BYTES", 20000000);
 }
 
