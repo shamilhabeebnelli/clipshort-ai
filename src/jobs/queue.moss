@@ -27,6 +27,10 @@ export fn claim(dir) {
   for (name in unwrap(listed)) {
     if (files.ends_with(name, ".queued.json")) {
       let id = text.before(name, ".queued.json");
+      let peek = model.load(dir, id);
+      if (is_ok(peek) and unwrap(peek).created_at > clock()) {
+        continue;
+      }
       let moved = files.rename(dir + "/" + name, model.path_for(dir, id));
       if (is_ok(moved)) {
         let loaded = model.load(dir, id);

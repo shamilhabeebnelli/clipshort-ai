@@ -232,22 +232,40 @@ fn start_job(token, callback) {
     return;
   }
   let draft = unwrap(loaded);
-  let job = model.create(chat_id, draft.user_id, draft.source, draft.options);
-  let queued = tg.send_message(token, chat_id, ui.queued_text(job), nil);
-  if (is_err(queued)) {
-    tg.answer_callback(token, callback.id, "I could not start that job.");
-    return;
+  let wanted = draft.options.format;
+  let shapes = [wanted];
+  if (wanted == "both") {
+    shapes = ["vertical", "horizontal"];
   }
-  job.status_message_id = unwrap(queued).message_id;
-  let added = queue.enqueue(config.jobs_dir(), job);
-  if (is_err(added)) {
-    reply(token, chat_id, "I could not queue that job: " + text.escape_html(error_of(added)), nil);
-    return;
+  let first_id = "";
+  let step = 0;
+  for (shape in shapes) {
+    draft.options.format = shape;
+    let job = model.create(chat_id, draft.user_id, draft.source, draft.options);
+    if (step > 0) {
+      job.created_at = clock() + 60;
+    }
+    let queued = tg.send_message(token, chat_id, ui.queued_text(job), nil);
+    if (is_err(queued)) {
+      tg.answer_callback(token, callback.id, "I could not start that job.");
+      return;
+    }
+    job.status_message_id = unwrap(queued).message_id;
+    let added = queue.enqueue(config.jobs_dir(), job);
+    if (is_err(added)) {
+      reply(token, chat_id, "I could not queue that job: " + text.escape_html(error_of(added)), nil);
+      return;
+    }
+    if (step == 0) {
+      first_id = job.id;
+    }
+    step = step + 1;
   }
+  draft.options.format = wanted;
   settings.save(chat_id, draft.options);
   settings.clear_draft(chat_id);
   tg.answer_callback(token, callback.id, "Queued");
-  tg.edit_message(token, chat_id, message_id, "<b>Queued</b> · <code>#" + job.id + "</code>\nWatch the message below for progress.", nil);
+  tg.edit_message(token, chat_id, message_id, "<b>Queued</b> · <code>#" + first_id + "</code>\nWatch the message below for progress.", nil);
 }
 
 fn cancel_draft(token, callback) {
