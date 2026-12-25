@@ -147,7 +147,7 @@ Environment:
 | `MAX_INPUT_SECONDS` | 900 by default |
 | `MAX_INPUT_BYTES`, `MAX_UPLOAD_BYTES` | 20 MB and 40 MB by default |
 | `OUTPUT_LONG_SIDE` | 3840 by default, the 4K long side |
-| `OUTPUT_CRF`, `OUTPUT_MAXRATE` | 20 and 14M by default |
+| `OUTPUT_CRF`, `OUTPUT_MAXRATE` | 20 and 14M by default; `MAX_INPUT_BYTES` and `MAX_UPLOAD_BYTES` rise to 250 MB and 500 MB when the local bot API server is running |
 | `GROQ_API_KEY`, `GROQ_MODEL` | captions from Groq |
 | `WHISPER_BIN`, `WHISPER_MODEL` | captions from a local whisper.cpp |
 | `CAPTION_SCALE` | caption size as a share of the clip height, 0.028 by default |

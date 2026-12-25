@@ -107,6 +107,9 @@ export fn max_input_bytes() {
 }
 
 export fn max_upload_bytes() {
+  if (local_api()) {
+    return number("MAX_UPLOAD_BYTES", 500000000);
+  }
   return number("MAX_UPLOAD_BYTES", 40000000);
 }
 
@@ -127,7 +130,7 @@ export fn crf() {
 }
 
 export fn max_rate() {
-  return value("OUTPUT_MAXRATE", "9M");
+  return value("OUTPUT_MAXRATE", "14M");
 }
 
 export fn caption_scale() {

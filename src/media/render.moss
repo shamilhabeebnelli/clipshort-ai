@@ -122,7 +122,7 @@ export fn build(source, clip, format, options, segments, probe, work_dir, tag, t
     crf = crf + 8;
     max_rate = "7M";
   }
-  let codec = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-maxrate", max_rate, "-bufsize", "18M", "-profile:v", "high", "-level", "5.1", "-pix_fmt", "yuv420p", "-r", str(config.fps()), "-g", str(config.fps() * 2), "-movflags", "+faststart"];
+  let codec = ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-maxrate", max_rate, "-bufsize", "28M", "-profile:v", "high", "-level", "5.1", "-pix_fmt", "yuv420p", "-r", str(config.fps()), "-g", str(config.fps() * 2), "-movflags", "+faststart"];
   for (part in codec) {
     push(command, part);
   }

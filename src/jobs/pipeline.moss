@@ -172,6 +172,7 @@ export fn run(token, job) {
             files.remove(plan.path);
             plan = second;
             size = unwrap_or(file_size(plan.path), 0);
+            push(notes, "the " + render.label_for(format) + " clip for clip " + str(index) + "/" + str(len(clips)) + " was over telegram's limit at full quality, so it was encoded tighter to fit");
           }
         }
       }
