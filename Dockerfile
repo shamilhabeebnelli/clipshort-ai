@@ -6,6 +6,7 @@ RUN mkdir -p /opt/musl
 COPY --from=botapi /usr/local/bin/telegram-bot-api /opt/musl/telegram-bot-api
 COPY --from=botapi /lib/ld-musl-x86_64.so.1 /opt/musl/ld-musl-x86_64.so.1
 COPY --from=botapi /usr/lib/libstdc++.so.6 /opt/musl/libstdc++.so.6
+COPY --from=botapi /usr/lib/libgcc_s.so.1 /opt/musl/libgcc_s.so.1
 COPY --from=botapi /usr/lib/libssl.so.3 /opt/musl/libssl.so.3
 COPY --from=botapi /usr/lib/libcrypto.so.3 /opt/musl/libcrypto.so.3
 COPY --from=botapi /usr/lib/libz.so.1 /opt/musl/libz.so.1
