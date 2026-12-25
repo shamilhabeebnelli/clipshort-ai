@@ -1,6 +1,10 @@
 #!/bin/bash
 set -u
 MOSS_ENTRY="${MOSS_ENTRY:-/opt/moss/bin/moss.js}"
+if [ -n "${YT_COOKIES:-}" ]; then
+  printf '%s\n' "$YT_COOKIES" > /data/yt-cookies.txt
+  chmod 600 /data/yt-cookies.txt
+fi
 apiserver=""
 if [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
   mkdir -p /data/botapi

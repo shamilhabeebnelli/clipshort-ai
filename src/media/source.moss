@@ -61,7 +61,16 @@ fn direct(url, dest) {
 }
 
 fn through_ytdlp(url, dest, work_dir) {
-  let command = [config.ytdlp(), "-q", "--no-warnings", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4", "-o", dest, url];
+  let command = [config.ytdlp(), "-q", "--no-warnings", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--merge-output-format", "mp4", "-o", dest];
+  if (files.exists(config.ytdlp_cookies())) {
+    push(command, "--cookies");
+    push(command, config.ytdlp_cookies());
+  }
+  push(command, "--sleep-requests");
+  push(command, str(config.ytdlp_pause()));
+  push(command, "--extractor-args");
+  push(command, "youtube:player_client=default,web_safari;player_skip=webpage");
+  push(command, url);
   let answer = run(command, 900000);
   if (is_err(answer)) {
     return err("yt-dlp: " + error_of(answer));

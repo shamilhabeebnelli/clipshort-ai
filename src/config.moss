@@ -117,6 +117,14 @@ export fn max_clips() {
   return number("MAX_CLIPS", 5);
 }
 
+export fn ytdlp_cookies() {
+  return value("YTDLP_COOKIES", "/data/yt-cookies.txt");
+}
+
+export fn ytdlp_pause() {
+  return number("YTDLP_PAUSE_SECONDS", 2);
+}
+
 export fn fps() {
   return number("OUTPUT_FPS", 30);
 }
