@@ -66,8 +66,8 @@ export fn cues(segments, clip_start, clip_end, max_chars, lines_per_cue) {
   return found;
 }
 
-export fn ass(segments, clip_start, clip_end, width, height, family, max_chars, lines_per_cue, margin_bottom) {
-  let font_size = round(height * 0.032);
+export fn ass(segments, clip_start, clip_end, width, height, family, max_chars, lines_per_cue, margin_bottom, font_scale) {
+  let font_size = round(height * font_scale);
   let outline = round(font_size * 0.07);
   let shadow = round(font_size * 0.04);
   let margin_v = margin_bottom;

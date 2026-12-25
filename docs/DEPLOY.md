@@ -26,6 +26,7 @@ was written against, and starts two processes: the worker that renders and the b
 | `OUTPUT_LONG_SIDE` | `3840` |
 | `OUTPUT_CRF` | `20` |
 | `OUTPUT_MAXRATE` | `14M` |
+| `CAPTION_SCALE` | `0.028` |
 | `CAPTION_FAMILY` | `DejaVu Sans` |
 | `CAPTION_FONTS_DIR` | `/usr/share/fonts/truetype/dejavu` |
 
@@ -43,6 +44,14 @@ message or a file.
    captions are burned in.
 6. Check the usage page against the $4 rule after the first real jobs, since the encode is the only
    thing here that costs CPU.
+
+## Watermarks belong to the chat that set them
+
+`/watermark text`, `/watermark image`, `/watermark pos`, `/watermark size`, `/watermark opacity` and
+`/watermark clear` write `/data/chats/<chat_id>.json`, and an uploaded picture goes to
+`/data/watermarks/<chat_id>.img`. Two people using the bot never share either file, and a third one
+gets the defaults. Both live on the volume, so a redeploy keeps them; the deploy check below restarts
+the service and sends `/settings` again to prove it.
 
 ## If it goes wrong
 

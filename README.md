@@ -31,7 +31,8 @@ encoding; everything else, from the Telegram client to the job queue to the scor
 /watermark pos tl|tr|bl|br|center
 /watermark size 0.05-0.4  share of the clip width
 /watermark opacity 0.1-1
-/watermark off
+/watermark off             stop drawing it, keep the words for later
+/watermark clear           drop the words and delete the saved picture
 /jobs                     the last jobs and how they ended
 /cancel <id>
 /limits                   what the box can and cannot do
@@ -87,7 +88,8 @@ whisper.cpp on the box. With neither set, the clips come back without captions a
 instead of pretending. Captions are written as ASS with the clip's own resolution in `PlayResX/Y`,
 so a 4K clip gets 4K text rather than a scaled-up 1080p overlay, and they sit above the band the phone
 apps draw their buttons in: a bottom margin of 24% of the height on the vertical shape and 14% on the
-horizontal one, with the watermark below them at 6%.
+horizontal one, with the watermark below them at 6%. The size is `CAPTION_SCALE` (0.028 of the height,
+about 108 px on a 4K vertical clip) so it can be tuned without touching code.
 
 ## What it costs, measured
 
@@ -148,6 +150,7 @@ Environment:
 | `OUTPUT_CRF`, `OUTPUT_MAXRATE` | 20 and 14M by default |
 | `GROQ_API_KEY`, `GROQ_MODEL` | captions from Groq |
 | `WHISPER_BIN`, `WHISPER_MODEL` | captions from a local whisper.cpp |
+| `CAPTION_SCALE` | caption size as a share of the clip height, 0.028 by default |
 | `CAPTION_FAMILY`, `CAPTION_FONTS_DIR` | the caption face and where libass finds it |
 | `TELEGRAM_API_BASE` | point it at a fake server to test without Telegram |
 

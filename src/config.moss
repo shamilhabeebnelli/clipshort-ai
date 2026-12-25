@@ -123,6 +123,10 @@ export fn max_rate() {
   return value("OUTPUT_MAXRATE", "14M");
 }
 
+export fn caption_scale() {
+  return number("CAPTION_SCALE", 0.028);
+}
+
 export fn caption_family() {
   return value("CAPTION_FAMILY", "DejaVu Sans");
 }

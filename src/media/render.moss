@@ -12,6 +12,10 @@ export fn size_for(format) {
   return { width: long, height: round(long * 9 / 16) };
 }
 
+export fn caption_scale() {
+  return config.caption_scale();
+}
+
 export fn caption_margin(format) {
   let box = size_for(format);
   if (format == "vertical") {
@@ -55,7 +59,7 @@ export fn build(source, clip, format, options, segments, probe, work_dir, tag, t
   let chain = "[0:v]fps=" + str(config.fps()) + ",scale=" + str(box.width) + ":" + str(box.height) + ":force_original_aspect_ratio=increase,crop=" + str(box.width) + ":" + str(box.height) + ",setsar=1";
   if (options.captions and segments != nil and len(segments) > 0) {
     let ass_path = work_dir + "/" + tag + ".ass";
-    let written = write_file(ass_path, captions.ass(segments, clip.start, clip.end, box.width, box.height, config.caption_family(), caption_chars(format), 2, caption_margin(format)));
+    let written = write_file(ass_path, captions.ass(segments, clip.start, clip.end, box.width, box.height, config.caption_family(), caption_chars(format), 2, caption_margin(format), caption_scale()));
     if (is_err(written)) {
       return err("cannot write the captions: " + error_of(written));
     }

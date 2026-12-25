@@ -151,6 +151,17 @@ fn set_watermark(token, chat_id, rest, message) {
   let current = settings.load(chat_id);
   let word = lower(text.first_word(rest));
   let value = text.words_after(rest, 1);
+  if (word == "clear") {
+    current.watermark.mode = "off";
+    current.watermark.text = "";
+    if (len(current.watermark.image) > 0) {
+      files.remove(current.watermark.image);
+    }
+    current.watermark.image = "";
+    settings.save(chat_id, current);
+    saved(token, chat_id, "Watermark cleared: no words, no image, and the picture is gone from the volume.");
+    return;
+  }
   if (word == "off" or len(text.clean(rest)) == 0) {
     current.watermark.mode = "off";
     settings.save(chat_id, current);

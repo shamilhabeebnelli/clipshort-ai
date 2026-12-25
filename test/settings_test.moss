@@ -1,3 +1,4 @@
+import "../src/app/commands.moss" as commands;
 import "../src/app/settings.moss" as settings;
 
 test("a chat that has never chosen anything gets the defaults", fn () {
@@ -33,4 +34,34 @@ test("a draft is kept until it is cleared", fn () {
   assert_equal(draft.source.kind, "url");
   assert_true(is_ok(settings.clear_draft("999003")));
   assert_true(is_err(settings.load_draft("999003")));
+});
+
+test("two chats keep their own watermark and a third inherits nobody's", fn () {
+  let first = settings.load("770001");
+  first.watermark.text = "first";
+  first.watermark.mode = "text";
+  settings.save("770001", first);
+  let second = settings.load("770002");
+  second.watermark.text = "second";
+  second.watermark.mode = "image";
+  second.watermark.image = "/data/watermarks/770002.img";
+  second.watermark.position = "tl";
+  settings.save("770002", second);
+  let read_first = settings.load("770001");
+  let read_second = settings.load("770002");
+  let fresh = settings.load("770003");
+  assert_equal(read_first.watermark.text, "first");
+  assert_equal(read_first.watermark.mode, "text");
+  assert_equal(read_first.watermark.position, "br");
+  assert_equal(read_second.watermark.text, "second");
+  assert_equal(read_second.watermark.mode, "image");
+  assert_equal(read_second.watermark.position, "tl");
+  assert_equal(fresh.watermark.mode, "off");
+  assert_equal(fresh.watermark.text, "");
+  assert_equal(fresh.watermark.image, "");
+});
+
+test("every chat gets its own file for its watermark picture", fn () {
+  assert_true(commands.watermark_path(111) != commands.watermark_path(222));
+  assert_true(contains(commands.watermark_path(111), "/watermarks/111"));
 });

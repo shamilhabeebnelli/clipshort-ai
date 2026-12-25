@@ -30,6 +30,7 @@ test("the caption sits above the band the phone apps draw their buttons in", fn 
   assert_equal(render.caption_margin("vertical"), 922);
   assert_equal(render.caption_margin("horizontal"), 302);
   assert_equal(render.watermark_margin("vertical"), 230);
+  assert_equal(render.caption_scale(), 0.028);
   assert_true(render.caption_margin("vertical") > render.watermark_margin("vertical") + 300);
 });
 
