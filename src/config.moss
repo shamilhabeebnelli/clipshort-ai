@@ -120,7 +120,7 @@ export fn crf() {
 }
 
 export fn max_rate() {
-  return value("OUTPUT_MAXRATE", "14M");
+  return value("OUTPUT_MAXRATE", "9M");
 }
 
 export fn caption_scale() {
