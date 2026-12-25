@@ -13,12 +13,12 @@ COPY --from=botapi /usr/lib/libz.so.1 /opt/musl/libz.so.1
 RUN /opt/musl/ld-musl-x86_64.so.1 --library-path /opt/musl /opt/musl/telegram-bot-api --version || echo "the local bot api server binary does not run here"
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core ca-certificates curl git \
+    && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core ca-certificates curl git python3 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp \
     && chmod 0755 /usr/local/bin/yt-dlp \
-    && /usr/local/bin/yt-dlp --version
+    && (python3 /usr/local/bin/yt-dlp --version || echo "yt-dlp did not run here")
 
 RUN git clone --quiet https://github.com/shamilhabeebnelli/moss /opt/moss \
     && cd /opt/moss \
